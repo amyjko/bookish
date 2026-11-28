@@ -42,6 +42,10 @@ vi.mock('#lib/models/Firebase.js', () => ({
  *  test can deliver snapshots at chosen moments, like Firestore would. */
 const listeners = vi.hoisted(() => ({
     edition: undefined as ((edition: unknown) => void) | undefined,
+    /** Their error callbacks, to simulate access being revoked. */
+    bookError: undefined as ((error: { code: string }) => void) | undefined,
+    editionError: undefined as ((error: { code: string }) => void) | undefined,
+    chaptersError: undefined as ((error: { code: string }) => void) | undefined,
 }));
 
 vi.mock('#lib/models/CRUD.js', async () => {
@@ -60,7 +64,9 @@ vi.mock('#lib/models/CRUD.js', async () => {
         listenToBookWithID: (
             _id: string,
             callback: (book: unknown) => void,
+            error: (error: { code: string }) => void,
         ) => {
+            listeners.bookError = error;
             queueMicrotask(() => callback(makeBook()));
             return () => undefined;
         },
@@ -68,15 +74,19 @@ vi.mock('#lib/models/CRUD.js', async () => {
             _bookID: string,
             _editionID: string,
             callback: (edition: unknown) => void,
+            error: (error: { code: string }) => void,
         ) => {
             listeners.edition = callback;
+            listeners.editionError = error;
             return () => undefined;
         },
         listenToChapters: (
             _bookID: string,
             _editionID: string,
             callback: (chapters: unknown[]) => void,
+            error: (error: { code: string }) => void,
         ) => {
+            listeners.chaptersError = error;
             queueMicrotask(() => callback([]));
             return () => undefined;
         },
@@ -176,4 +186,31 @@ test('snapshots don’t replace local edits whose save failed', async () => {
     listeners.edition(original);
     await settle();
     expect(get(edition)?.getTitle()).toBe('Unsaved Locally');
+});
+
+// With drafts private, an author whose access is revoked can no longer read
+// the book either, so every listener fails. The page must keep showing what
+// was loaded, so a refused save can offer the author their unsaved text,
+// rather than replace it all with "Unable to load".
+test('losing access keeps the loaded book on screen', async () => {
+    const { makeEdition } = await import('./fixtures');
+
+    const screen = render(EchoRaceHarness);
+    await settle();
+    const edition = captured.edition;
+    if (!edition || !listeners.edition)
+        throw new Error('harness did not mount loaders');
+    listeners.edition(makeEdition());
+    await settle();
+    edition.set(get(edition)!.withTitle('Typed Before Revocation'));
+    await settle();
+
+    const denied = { code: 'permission-denied' };
+    listeners.bookError?.(denied);
+    listeners.editionError?.(denied);
+    listeners.chaptersError?.(denied);
+    await settle();
+
+    expect(get(edition)?.getTitle()).toBe('Typed Before Revocation');
+    expect(screen.container.textContent).not.toContain('Unable to load');
 });

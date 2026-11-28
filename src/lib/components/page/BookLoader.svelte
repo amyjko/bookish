@@ -58,14 +58,20 @@
             nameUnsub = listenToBooksWithName(
                 bookid,
                 (books) => (booksByName = books),
-                // No access by name is the same as no match by name.
-                () => (booksByName = []),
+                // No access by name is the same as no match by name, unless
+                // the book already loaded: then access was just revoked, and
+                // the page keeps it so unsaved edits can still be copied.
+                () => {
+                    if (!booksByName?.length) booksByName = [];
+                },
             );
             idUnsub = listenToBooksWithID(
                 bookid,
                 (book) => (bookByID = book),
                 // A draft the user can't access is, to them, no book at all.
                 (e) => {
+                    // Already loaded? Access was revoked; keep showing it.
+                    if (bookByID) return;
                     if (e.code === 'permission-denied') bookByID = null;
                     else error = e.code;
                 },

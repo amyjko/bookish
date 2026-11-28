@@ -1,9 +1,5 @@
 import { expect, test } from '@playwright/test';
 import {
-    ARR,
-    S,
-    editionPathFor,
-    patchDoc,
     createAccount,
     openChapterEditor,
     seedBook,
@@ -151,8 +147,24 @@ test('text typed as access is revoked stays on screen, ready to copy', async ({
     await expect(editor).toContainText('Typed as access ends.');
 
     // The owner removes this editor before the save goes out.
-    await patchDoc(editionPathFor(bookID), {
-        chapteruids: ARR(S(await uidFor(owner))),
+    // (As the app does: from the chapter, the edition, and the book.)
+    const ownerUID = await uidFor(owner);
+    await seedBook(ownerUID, bookID, {
+        title: 'Private Draft',
+        chapters: [
+            {
+                id: 'mine',
+                title: 'Mine',
+                text: 'The chapter editor’s chapter.',
+                uids: [ownerUID],
+            },
+            {
+                id: 'theirs',
+                title: 'Theirs',
+                text: 'Secret owner text.',
+                uids: [ownerUID],
+            },
+        ],
     });
 
     await expect(page.locator('small.status')).toContainText('Not saved', {
@@ -181,13 +193,16 @@ test('text typed as access is revoked stays on screen, ready to copy', async ({
     expect(dialogs).toEqual(['beforeunload']);
     await expect(editor).toContainText('Typed as access ends.');
 
-    // ...but discarding doesn't ask again, and shows what was stored.
+    // ...but discarding doesn't ask again. Without access, the draft no
+    // longer loads, and nothing claims unsaved changes.
     await notice
         .getByRole('button', { name: 'discard unsaved changes and reload' })
         .click();
-    await expect(page.getByText('The chapter editor’s chapter.')).toBeVisible({
+    await expect(page.getByText('Unable to load book.')).toBeVisible({
         timeout: 20000,
     });
-    await expect(page.getByText('Typed as access ends.')).toHaveCount(0);
     expect(dialogs).toEqual(['beforeunload']);
+    await expect(
+        page.getByRole('alert').filter({ hasText: 'couldn’t be saved' }),
+    ).toHaveCount(0);
 });

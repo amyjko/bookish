@@ -131,11 +131,15 @@
                             error = 'Unable to load edition';
                         }
                     },
-                    (e) =>
-                        (error =
+                    (e) => {
+                        // Already loaded? Access was revoked mid-session; keep
+                        // it on screen so unsaved edits can still be copied.
+                        if (get(edition) !== undefined) return;
+                        error =
                             e.code === 'permission-denied'
                                 ? "you don't have access to it."
-                                : e.code),
+                                : e.code;
+                    },
                 );
 
                 chaptersUnsub = listenToChapters(
@@ -163,11 +167,13 @@
                             );
                         }
                     },
-                    (e) =>
-                        (error =
+                    (e) => {
+                        if (get(edition) !== undefined) return;
+                        error =
                             e.code === 'permission-denied'
                                 ? "you don't have access to its chapters."
-                                : e.code),
+                                : e.code;
+                    },
                 );
             }
         }

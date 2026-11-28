@@ -29,6 +29,7 @@
         updateEdition,
     } from '#lib/models/CRUD.js';
     import { page } from '$app/state';
+    import { auth } from '#lib/models/Firebase.js';
     import Analytics from '#lib/components/page/Analytics.svelte';
     interface Props {
         children?: import('svelte').Snippet;
@@ -178,8 +179,35 @@
         );
     }
 
+    /**
+     * Whether the signed-in person has any role on this book that lets them
+     * save it. Readers of a book they can't edit change nothing, and their
+     * saves would only be refused, so they never attempt one. (If who's signed
+     * in isn't known yet, let the rules decide.)
+     */
+    function maySave(edition: Edition | undefined) {
+        const uid = auth?.currentUser?.uid;
+        if (uid === undefined || $book === undefined) return true;
+        return (
+            $book.uids.includes(uid) ||
+            $book.editions.some(
+                (info) =>
+                    info.editionuids.includes(uid) ||
+                    info.chapteruids.includes(uid),
+            ) ||
+            (edition !== undefined &&
+                (edition.uids.includes(uid) ||
+                    edition.getChapterUIDS().includes(uid)))
+        );
+    }
+
     async function saveEdition() {
         if ($edition === undefined) return;
+        if (!maySave($edition)) {
+            previousSavedEdition = $edition;
+            setStatus('edition', BookSaveStatus.Saved);
+            return;
+        }
         if (savingEdition) {
             editionSaveRequested = true;
             return;
@@ -257,7 +285,12 @@
                 if (isPermanent(error)) {
                     refused.add(fingerprint(saving));
                     // Keep what couldn't be saved, so the author can copy it.
-                    const lost = saving.chapters
+                    // Only edits made since a known save can be lost.
+                    const lost = (
+                        previousSavedEdition === undefined
+                            ? []
+                            : saving.chapters
+                    )
                         .filter(
                             (chapter) =>
                                 chapter.text !== null &&
@@ -288,6 +321,10 @@
     }
 
     async function saveBook() {
+        if ($book && !maySave($edition)) {
+            setStatus('book', BookSaveStatus.Saved);
+            return;
+        }
         if ($book) {
             clearTimeout(bookRetry);
             setStatus('book', BookSaveStatus.Saving);

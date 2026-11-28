@@ -82,6 +82,7 @@ vi.mock('#lib/models/Firebase.js', () => ({
             return () => undefined;
         },
         signOut: () => Promise.resolve(),
+        currentUser: { uid: 'someuser' },
     },
     db: undefined,
     storage: undefined,
@@ -259,4 +260,21 @@ test('a refused save keeps the text that couldn’t be saved, for copying', asyn
     await screen.rerender({ edition: withText(original, 'Saved at last.') });
     await wait(1500);
     expect(unsaved()).toBeNull();
+});
+
+test('people with no role on a book never try to save it', async () => {
+    // Opening a book you can't edit used to attempt a save that the rules
+    // refused, showing Not saved (and now the unsaved-text notice) to someone
+    // who had changed nothing.
+    const book = makeBook().withEditors(['someoneelse']);
+    // The fixture's chapter has no editors; take the edition from this user too.
+    const viewers = makeEdition().withEditors(['someoneelse']);
+    const screen = render(SaveHarness, { props: { book, edition: viewers } });
+    await wait(1500);
+    await screen.rerender({ edition: viewers.withTitle('Touched') });
+    await wait(1500);
+    expect(backend.editionWrites).toBe(0);
+    expect(backend.bookWrites).toBe(0);
+    expect(screen.getByTestId('status').textContent).toBe('Saved');
+    expect(screen.getByTestId('unsaved').textContent).toBe('null');
 });
