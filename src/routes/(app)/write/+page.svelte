@@ -30,8 +30,8 @@
             (book1, index1, bookList) =>
                 !bookList.some(
                     (book2, index2) =>
-                        index2 > index1 && book1.getID() === book2.getID()
-                )
+                        index2 > index1 && book1.getID() === book2.getID(),
+                ),
         );
     });
 
@@ -41,11 +41,13 @@
             try {
                 const editableUnsub = listenToEditableBooks(
                     $auth.user.uid,
-                    (books) => (editableBooks = books)
+                    (books) => (editableBooks = books),
+                    (e) => (error = `Couldn't load your books (${e.code}).`),
                 );
                 const partiallyEditableUnsub = listenToPartiallyEditableBooks(
                     $auth.user.uid,
-                    (books) => (partiallyEditableBooks = books)
+                    (books) => (partiallyEditableBooks = books),
+                    (e) => (error = `Couldn't load your books (${e.code}).`),
                 );
                 return () => {
                     editableUnsub();
@@ -71,10 +73,10 @@
                 delta < 3000
                     ? 'Creating book...'
                     : delta < 6000
-                    ? 'Still trying to create book...'
-                    : delta < 9000
-                    ? 'Internet is slow or offline, but will keep trying...'
-                    : 'Sorry this is taking so long! If the internet connection comes back, we will create the book.';
+                      ? 'Still trying to create book...'
+                      : delta < 9000
+                        ? 'Internet is slow or offline, but will keep trying...'
+                        : 'Sorry this is taking so long! If the internet connection comes back, we will create the book.';
         }, 1000);
         // Make the book, then go to its page
         if ($auth?.user)
@@ -83,7 +85,7 @@
                 .catch((err) => {
                     creating = false;
                     console.log(err);
-                    error = "Couldn't create a book: " + error;
+                    error = `Couldn't create a book: ${err?.code ?? err}`;
                 })
                 .finally(() => clearInterval(timerID));
     }

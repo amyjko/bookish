@@ -127,6 +127,11 @@
                             error = 'Unable to load edition';
                         }
                     },
+                    (e) =>
+                        (error =
+                            e.code === 'permission-denied'
+                                ? "you don't have access to it."
+                                : e.code),
                 );
 
                 chaptersUnsub = listenToChapters(
@@ -154,6 +159,11 @@
                             );
                         }
                     },
+                    (e) =>
+                        (error =
+                            e.code === 'permission-denied'
+                                ? "you don't have access to its chapters."
+                                : e.code),
                 );
             }
         }

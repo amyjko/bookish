@@ -30,7 +30,7 @@
             return undefined;
         return booksByName !== undefined && booksByName.length > 0
             ? booksByName[0]
-            : bookByID ?? null;
+            : (bookByID ?? null);
     });
 
     // Whenever the merge changes, update the book store (updating the whole UI)
@@ -57,11 +57,18 @@
         try {
             nameUnsub = listenToBooksWithName(
                 bookid,
-                (books) => (booksByName = books)
+                (books) => (booksByName = books),
+                // No access by name is the same as no match by name.
+                () => (booksByName = []),
             );
             idUnsub = listenToBooksWithID(
                 bookid,
-                (book) => (bookByID = book)
+                (book) => (bookByID = book),
+                // A draft the user can't access is, to them, no book at all.
+                (e) => {
+                    if (e.code === 'permission-denied') bookByID = null;
+                    else error = e.code;
+                },
             );
         } catch (err) {
             error = '' + err;
