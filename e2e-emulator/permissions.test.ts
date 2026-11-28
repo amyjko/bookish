@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 import {
+    ARR,
+    S,
+    editionPathFor,
+    patchDoc,
     createAccount,
     openChapterEditor,
     seedBook,
@@ -127,4 +131,43 @@ test('signing out returns to the login page and ends editing', async ({
     await expect(page.getByText('Login to write.')).toBeVisible({
         timeout: 20000,
     });
+});
+
+test('text typed as access is revoked stays on screen, ready to copy', async ({
+    page,
+    context,
+}) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { owner, chapterEditor, bookID } = await arrange();
+    await signIn(page, chapterEditor);
+    await openChapterEditor(page, bookID, 'mine');
+
+    await page
+        .locator('.bookish-text', { hasText: 'chapter editor’s chapter' })
+        .first()
+        .click({ position: { x: 5, y: 5 } });
+    await page.keyboard.type('Typed as access ends. ');
+    const editor = page.locator('.chapter-content .bookish-editor').first();
+    await expect(editor).toContainText('Typed as access ends.');
+
+    // The owner removes this editor before the save goes out.
+    await patchDoc(editionPathFor(bookID), {
+        chapteruids: ARR(S(await uidFor(owner))),
+    });
+
+    await expect(page.locator('small.status')).toContainText('Not saved', {
+        timeout: 15000,
+    });
+    const notice = page.getByRole('alert').filter({
+        hasText: 'couldn’t be saved',
+    });
+    await expect(notice).toBeVisible();
+    // Firestore's rollback of the refused write must not erase the text.
+    await page.waitForTimeout(3000);
+    await expect(editor).toContainText('Typed as access ends.');
+
+    await notice.getByRole('button', { name: 'copy unsaved text' }).click();
+    await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toContain('Typed as access ends.');
 });

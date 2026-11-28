@@ -8,6 +8,7 @@
         getBook,
         getEdition,
         getStatus,
+        getUnsaved,
     } from '#lib/components/page/Contexts.js';
     import BookSaveStatus from '#lib/models/book/BookSaveStatus.js';
     import type Book from '#lib/models/book/Book.js';
@@ -23,6 +24,7 @@
     const bookStore = getBook();
     const editionStore = getEdition();
     const status = getStatus();
+    const unsaved = getUnsaved();
 
     $effect(() => {
         if (book) bookStore.set(book);
@@ -33,3 +35,4 @@
 </script>
 
 <div data-testid="status">{BookSaveStatus[$status]}</div>
+<div data-testid="unsaved">{JSON.stringify($unsaved ?? null)}</div>

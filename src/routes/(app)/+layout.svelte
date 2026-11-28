@@ -15,7 +15,10 @@
         CHAPTERTEXT,
         type EditorsStore,
         EDITORS,
+        UNSAVED,
+        type UnsavedStore,
     } from '#lib/components/page/Contexts.js';
+    import UnsavedNotice from '#lib/components/page/UnsavedNotice.svelte';
     import type Book from '#lib/models/book/Book.js';
     import type Edition from '#lib/models/book/Edition.js';
     import type CaretState from '#lib/components/editor/CaretState.js';
@@ -52,6 +55,22 @@
     // A global store for save feedback.
     let status = writable<BookSaveStatus>(BookSaveStatus.Saved);
     setContext<StatusStore>(STATUS, status);
+
+    // Text whose save was refused, kept for the author to copy.
+    let unsaved: UnsavedStore = writable(undefined);
+    setContext<UnsavedStore>(UNSAVED, unsaved);
+
+    // While saves are failing, the edits exist only in this page: ask before
+    // it closes.
+    $effect(() => {
+        if ($status !== BookSaveStatus.Error) return;
+        const warn = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    });
 
     // A global store mapping user IDs to emails, a more human readable form of identity.
     let editors = writable<Map<string, string>>(new Map());
@@ -208,6 +227,7 @@
                 previousSavedEdition = saved;
                 editionFailures = 0;
                 refused.clear();
+                unsaved.set(undefined);
 
                 // Set the edition after we save it, since things like chapter refs can change for new chapters.
                 const current = $edition;
@@ -226,8 +246,23 @@
                 setStatus('edition', BookSaveStatus.Error);
                 // Retry failures that might pass, like a dropped connection;
                 // remember refusals, which won't, so they aren't resent.
-                if (isPermanent(error)) refused.add(fingerprint(saving));
-                else {
+                if (isPermanent(error)) {
+                    refused.add(fingerprint(saving));
+                    // Keep what couldn't be saved, so the author can copy it.
+                    const lost = saving.chapters
+                        .filter(
+                            (chapter) =>
+                                chapter.text !== null &&
+                                chapter.text !==
+                                    previousSavedEdition?.getChapter(chapter.id)
+                                        ?.text,
+                        )
+                        .map((chapter) => ({
+                            title: chapter.getTitle(),
+                            text: chapter.text ?? '',
+                        }));
+                    if (lost.length > 0) unsaved.set({ chapters: lost });
+                } else {
                     editionFailures++;
                     editionRetry = setTimeout(
                         saveEdition,
@@ -347,6 +382,7 @@
         {#if page.route.id !== null && !page.route.id.startsWith('/[bookid]/[[editionid=edition]]')}
             <Header print={page.route.id.endsWith('/print')} />
         {/if}
+        <UnsavedNotice />
         {@render children?.()}
         <Footer />
     </Auth>

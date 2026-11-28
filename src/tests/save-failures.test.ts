@@ -234,3 +234,29 @@ test('a save refused for lack of permission stays refused, without a retry storm
     expect(backend.editionWrites).toBe(before + 1);
     expect(status()).toBe('Error');
 });
+
+test('a refused save keeps the text that couldn’t be saved, for copying', async () => {
+    const { screen, original } = await mount();
+    const unsaved = () =>
+        JSON.parse(screen.getByTestId('unsaved').textContent ?? 'null');
+
+    // A transient failure isn't a refusal: it's retried, so nothing to copy.
+    backend.editionFailures = 1;
+    await screen.rerender({ edition: withText(original, 'Flaky.') });
+    await wait(1500);
+    expect(unsaved()).toBeNull();
+    await wait(5000);
+
+    backend.failureCode = 'permission-denied';
+    backend.editionFailures = 1;
+    await screen.rerender({ edition: withText(original, 'Refused text.') });
+    await wait(1500);
+    expect(unsaved()).toEqual({
+        chapters: [{ title: 'Chapter One', text: 'Refused text.' }],
+    });
+
+    // Once a save succeeds, there's nothing left to rescue.
+    await screen.rerender({ edition: withText(original, 'Saved at last.') });
+    await wait(1500);
+    expect(unsaved()).toBeNull();
+});

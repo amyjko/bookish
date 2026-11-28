@@ -157,6 +157,15 @@ export function getStatus() {
     return getContext<StatusStore>(STATUS);
 }
 
+/** Text whose save was refused (for example, because access was revoked),
+ *  kept so the author can copy it before leaving. */
+export type UnsavedChanges = { chapters: { title: string; text: string }[] };
+export const UNSAVED = Symbol('unsaved');
+export type UnsavedStore = Writable<UnsavedChanges | undefined>;
+export function getUnsaved() {
+    return getContext<UnsavedStore | undefined>(UNSAVED);
+}
+
 export const EDITORS = Symbol('editors');
 export type EditorsStore = Writable<Map<string, string>>;
 export function getEditors() {

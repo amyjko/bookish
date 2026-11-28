@@ -150,3 +150,30 @@ test('snapshots apply at load and after saves, but not over pending local edits'
     await settle();
     expect(get(edition)?.getTitle()).toBe('Edited Remotely');
 });
+
+// A refused save is rolled back by Firestore, and the rollback arrives as a
+// snapshot of the stored edition. It must not replace the edits that failed
+// to save, or the author loses them without a trace.
+test('snapshots don’t replace local edits whose save failed', async () => {
+    const { makeEdition } = await import('./fixtures');
+
+    render(EchoRaceHarness);
+    await settle();
+    const edition = captured.edition;
+    const status = captured.status;
+    if (!edition || !status || !listeners.edition)
+        throw new Error('harness did not mount loaders');
+
+    const original = makeEdition();
+    listeners.edition(original);
+    await settle();
+
+    edition.set(get(edition)!.withTitle('Unsaved Locally'));
+    await settle();
+    status.set(BookSaveStatus.Error);
+
+    // The rollback of the refused write.
+    listeners.edition(original);
+    await settle();
+    expect(get(edition)?.getTitle()).toBe('Unsaved Locally');
+});

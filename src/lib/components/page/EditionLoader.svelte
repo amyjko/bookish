@@ -52,7 +52,11 @@
         return (
             locallyEdited &&
             (current === BookSaveStatus.Changed ||
-                current === BookSaveStatus.Saving)
+                current === BookSaveStatus.Saving ||
+                // A failed save's edits are still only here. Firestore rolls
+                // back a refused write with a snapshot of the stored edition,
+                // which would otherwise replace them.
+                current === BookSaveStatus.Error)
         );
     }
 
