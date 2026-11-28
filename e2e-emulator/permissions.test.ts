@@ -88,10 +88,39 @@ test('signing out returns to the login page and ends editing', async ({
     await signIn(page, owner);
     await page.goto('/email');
     await page.getByRole('button', { name: 'logout of your account' }).click();
-    // Signed out once the header offers to log in again.
-    await expect(
-        page.getByRole('link', { name: 'Login', exact: true }),
-    ).toBeVisible({ timeout: 10000 });
+    await page.waitForURL('**/login');
+    // Signing out finishes when Firebase removes the stored user, which can
+    // land after the page has moved on; wait for it rather than for the UI.
+    await expect
+        .poll(
+            () =>
+                page.evaluate(
+                    () =>
+                        new Promise<number>((resolve) => {
+                            const open = indexedDB.open(
+                                'firebaseLocalStorageDb',
+                            );
+                            open.onerror = () => resolve(0);
+                            open.onsuccess = () => {
+                                const db = open.result;
+                                if (
+                                    !db.objectStoreNames.contains(
+                                        'firebaseLocalStorage',
+                                    )
+                                )
+                                    return resolve(0);
+                                const count = db
+                                    .transaction('firebaseLocalStorage')
+                                    .objectStore('firebaseLocalStorage')
+                                    .count();
+                                count.onsuccess = () => resolve(count.result);
+                                count.onerror = () => resolve(0);
+                            };
+                        }),
+                ),
+            { timeout: 15000 },
+        )
+        .toBe(0);
     await page.goto(`/write/${bookID}`);
     await expect(page.getByText('Secret owner text.')).toHaveCount(0);
     await page.goto('/write');
