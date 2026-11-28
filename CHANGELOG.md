@@ -1,5 +1,27 @@
 # bookish changelog
 
+# Unreleased
+
+## Fixed
+
+- Drafts are private. Firestore rules let anyone read every book, edition, and chapter, and the reader's server load streamed an unpublished edition's chapter text to anyone who visited `/<bookid>`. Drafts are now readable only by their collaborators; readers see a draft as "Coming soon". The reader also no longer sends the lists of who can edit a book.
+- Collaborators can no longer take over a book. Edition and chapter editors could rewrite a book's or edition's owners (`uids`, `chapteruids`) and subdomain. New books must be owned by their creator alone, and only publishers can create books or editions that are already published. Image uploads must be images under 20MB.
+- Chapter editors could edit every chapter and the table of contents in the editor, because any chapter editor counted as an edition editor. They can now edit only their own chapters, plus references, as intended.
+- Saving survives a flaky connection. A failed save used to be treated as saved, so its chapter text was never written by later saves; failed saves weren't retried; a failed book save showed "Saved"; and edits made while a save was in flight were marked saved without being written. Failed saves now retry with backoff until they succeed, edits made mid-save are saved next, and the status shows an error until they are.
+- Retitling the latest edition looped forever (`effect_update_depth_exceeded`), and retitling a book right after opening it never reached the book's record.
+- Saving a chapter permanently replaced its `@symbol` uses with their definitions. Symbols now stay symbols when saved, including the table and header symbols in Critically Conscious Computing.
+- Saving no longer rewrites or drops text in a dozen other cases, among them paragraphs starting with `-`, `#`, `|`, or `,`; escapes next to other text; delimiters inside footnotes, comments, and table cells; first-line indentation in code; numbered lists with nested lists; comment lines; and a paragraph starting with a comment.
+- Pasting inserts at the caret instead of at the end of the paragraph, keeps backslashes and line-leading markup as text, and works over a selection. Undo restores the caret to the right paragraph. Option+E types an acute accent.
+- New editions start as unpublished drafts. They used to copy the published date of the edition they were made from.
+- Leases on content can no longer be taken from someone who holds them, or overwrite edits made since the edition was loaded.
+- Editions' ordinal labels ("4th", "11th"), word counts, the search index's context, upload file extensions, reference IDs, and several other model details.
+- A failed Firestore listener shows a message instead of loading forever.
+
+## Changed
+
+- Checking whether a subdomain is free now uses a new `isSubdomainAvailableGen2` Cloud Function, since the client can no longer see others' drafts. Deploy the functions, rules, and app together: the old client's subdomain query is rejected by the new rules.
+- The test suite grew from about 215 tests to about 1,000. A new emulator project (`npm run test:emu`) tests the security rules as every kind of user, CRUD's writes, the reader's server load, and the Firebase behaviors Bookish relies on. New Playwright tests cover a book's lifecycle and permissions. A weekly CI canary runs the Firebase-dependent tests against the newest Firebase packages and emulators.
+
 # 0.11.2 - 2026-11-14
 
 ## Changed
