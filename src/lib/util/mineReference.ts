@@ -75,7 +75,11 @@ export function splitIntoSentences(text: string): string[] {
             priorLetterSequence += char;
             accumulator += char;
         } else {
-            if (char === '.' && priorLetterSequence.length !== 1) {
+            // Periods end sentences, unless they follow an initial; question marks always do.
+            if (
+                (char === '.' && priorLetterSequence.length !== 1) ||
+                char === '?'
+            ) {
                 sentences.push(accumulator);
                 accumulator = '';
                 priorLetterSequence = '';
@@ -100,7 +104,9 @@ export function getUniqueReferenceID(
         const semicolons = authors.includes(';');
         const authorList = authors
             .split(semicolons ? /;\s+/ : /,\s+/)
-            .map((t) => t.trim());
+            .map((t) => t.trim())
+            // In "Last, F. M." lists, commas also separate surnames from initials; skip the initials.
+            .filter((t) => !/^([A-Z]\.\s*)+$/.test(t));
         const initials = authorList.map((a) => a.charAt(0).toLocaleLowerCase());
         const id = initials.join('') + year;
         let revisedID = id;
@@ -115,8 +121,11 @@ export function getUniqueReferenceID(
         }
         return revisedID;
     } else {
-        let id = '00';
-        for (let i = 0; i < 4; i++) id = id + Math.round(Math.random() * 9);
+        let id;
+        do {
+            id = '00';
+            for (let i = 0; i < 4; i++) id = id + Math.round(Math.random() * 9);
+        } while (ids.includes(id));
         return id;
     }
 }
