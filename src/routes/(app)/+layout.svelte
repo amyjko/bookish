@@ -435,7 +435,7 @@
 
 <style>
     /* Custom fonts for app */
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700&display=block');
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700&family=Noto+Serif:ital,wght@0,400;1,400&display=block');
 
     .bookish-app {
         display: flex;
@@ -477,7 +477,9 @@
         --app-border-color: #353535;
         --app-font-color-inverted: #000000;
         --app-muted-color: #a9a9a9;
-        --app-error-color: rgb(80, 8, 8);
+        /* Light enough to read as text on the dark background, and to carry
+           the dark (inverted) text of the Not saved chip. */
+        --app-error-color: rgb(255, 107, 107);
         --app-chrome-background: rgb(46, 46, 46);
     }
 

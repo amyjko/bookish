@@ -82,9 +82,11 @@
         max-width: 50em;
         margin: var(--app-chrome-padding) auto;
         padding: var(--app-chrome-padding);
-        border: var(--app-chrome-border-size, 2px) solid var(--app-error-color);
+        /* An app-chrome panel, like the editor's validation messages: red is
+           kept for the words that say what went wrong. */
         border-radius: var(--app-chrome-roundedness);
-        background: var(--app-background-color);
+        background: var(--app-chrome-background);
+        color: var(--app-font-color);
         font-family: var(--app-font);
         font-size: var(--app-chrome-font-size);
         display: flex;

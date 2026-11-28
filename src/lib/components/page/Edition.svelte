@@ -15,7 +15,7 @@
     import { BookishTheme } from '#lib/models/book/Theme.js';
     import { isDark, setDark } from '../../util/dark';
     import { page } from '$app/state';
-    import Title from './Title.svelte';
+    import TitlePage from './TitlePage.svelte';
     import Page from './Page.svelte';
     import Parser from '#lib/models/chapter/Parser.js';
     import EmbedNode from '#lib/models/chapter/EmbedNode.js';
@@ -82,7 +82,10 @@
     // Redirect old hash routes by simply replacing their hash before routing.
     // SvelteKit 3's goto rejects paths that match no route, where SvelteKit 2
     // fell back to a full page load; keep that fallback.
-    if (typeof window !== 'undefined' && window.location.hash.startsWith('#/')) {
+    if (
+        typeof window !== 'undefined' &&
+        window.location.hash.startsWith('#/')
+    ) {
         const path = location.hash.replace('#', '');
         goto(path).catch(() => (window.location.href = path));
     }
@@ -154,10 +157,7 @@
         <!-- No edition to render? Coming soon. -->
     {:else if $book}
         <Page title={$book.title}>
-            <div class="comingsoon">
-                <Title>{$book.title}</Title>
-                <p>Coming soon.</p>
-            </div>
+            <TitlePage title={$book.title}>Coming soon.</TitlePage>
         </Page>
     {/if}
 </main>
@@ -184,10 +184,5 @@
         width: 100%;
         z-index: 0;
         text-align: left;
-    }
-
-    .comingsoon {
-        margin-top: 4em;
-        text-align: center;
     }
 </style>

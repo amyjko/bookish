@@ -45,7 +45,9 @@ test('strangers can’t open a draft in the editor', async ({ page }) => {
     const { stranger, bookID } = await arrange();
     await signIn(page, stranger);
     await page.goto(`/write/${bookID}`);
-    await expect(page.getByText('Unable to load book')).toBeVisible({
+    await expect(
+        page.getByRole('heading', { name: 'A private draft' }),
+    ).toBeVisible({
         timeout: 20000,
     });
     await expect(page.getByText('Secret owner text.')).toHaveCount(0);
@@ -198,7 +200,9 @@ test('text typed as access is revoked stays on screen, ready to copy', async ({
     await notice
         .getByRole('button', { name: 'discard unsaved changes and reload' })
         .click();
-    await expect(page.getByText('Unable to load book.')).toBeVisible({
+    await expect(
+        page.getByRole('heading', { name: 'A private draft' }),
+    ).toBeVisible({
         timeout: 20000,
     });
     expect(dialogs).toEqual(['beforeunload']);

@@ -16,6 +16,10 @@
 - New editions start as unpublished drafts. They used to copy the published date of the edition they were made from.
 - Leases on content can no longer be taken from someone who holds them, or overwrite edits made since the edition was loaded.
 - Editions' ordinal labels ("4th", "11th"), word counts, the search index's context, upload file extensions, reference IDs, and several other model details.
+- Pages that can't show a book now look like a book's title page, like the "Coming soon" page readers see for a draft, and say why. A missing book says there's no book at that address, and a draft someone can't open says it's private and who to ask, instead of one red "Unable to load book." for both. A missing or unpublished edition is explained the same way. Only real failures use the error color. The reader's "Oops" error page is replaced too, along with its rule that made every link black in dark mode.
+- Error text is readable in dark mode; the error red was nearly black on the dark background.
+- The notice for changes that couldn't be saved is an app panel like the editor's other messages, not a red-bordered box. Adding an editor now explains when it fails, including when the server can't be reached.
+- A chapter no longer flashes "Unable to load chapter text" while its text is still loading.
 - A failed Firestore listener shows a message instead of loading forever.
 
 ## Changed

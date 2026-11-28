@@ -3,6 +3,7 @@
     import TextInput from '../app/TextInput.svelte';
     import { getEditors } from '../page/Contexts';
     import Note from './Note.svelte';
+    import Feedback from '../app/Feedback.svelte';
 
     interface Props {
         uids: string[];
@@ -25,10 +26,12 @@
         const email = newEditor;
         newEditor = '';
         loading = email;
+        newEditorError = null;
+        const couldnt = `Couldn’t add ${email}. Check the email address and try again.`;
         try {
             const { createUser } = await import('../../models/CRUD');
             const uid = await createUser(email);
-            if (uid === null) newEditorError = "couldn't add editor";
+            if (uid === null) newEditorError = couldnt;
             else {
                 // The server only reveals the emails of people who already
                 // share a saved book, and this one isn't saved yet. We know
@@ -36,6 +39,9 @@
                 emails.update((known) => new Map(known).set(uid, email));
                 change([...uids, uid]);
             }
+        } catch (error) {
+            console.error(error);
+            newEditorError = couldnt;
         } finally {
             loading = undefined;
         }
@@ -75,7 +81,9 @@
                     command={addEditor}>+ editor</Button
                 >
                 {#if hasEditor(newEditor)}<Note>already added</Note>{/if}
-                {#if newEditorError !== null}{newEditorError}{/if}
+                {#if newEditorError !== null}<Feedback error
+                        >{newEditorError}</Feedback
+                    >{/if}
             </form>
         {/if}
 
