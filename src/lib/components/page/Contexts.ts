@@ -171,7 +171,9 @@ export async function lease(
         // Loaded here rather than at the top so bound books, which never
         // lease, don't load Firebase. See FirebaseAvailable.ts.
         const { updateLock } = await import('../../models/CRUD');
-        await updateLock(edition, auth.user.uid, contentID, lock);
+        // Someone else may hold the lease; only record it locally if we got it.
+        const held = await updateLock(edition, auth.user.uid, contentID, lock);
+        if (lock && !held) return false;
         const latestEdition = get(editionStore);
         const latestAuth = get(authStore);
         if (latestEdition && latestAuth && latestAuth.user) {

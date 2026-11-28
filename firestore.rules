@@ -1,62 +1,116 @@
 rules_version = '2';
+// Tested in src/tests/rules.emu.test.ts (npm run test:emu). Change both together.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isPublisher() {
+      return signedIn() && request.auth.token.get('publisher', false) == true;
+    }
+
+    // Fields that changed between the stored document and the write.
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
     match /books/{book} {
 
       function getBook() {
         return get(/databases/$(database)/documents/books/$(book)).data;
       }
 
-      function bookIsEditable(bookDoc) {
-        return request.auth != null && request.auth.uid in bookDoc.uids;
+      // Owners: full control of the book.
+      function owns(bookDoc) {
+        return signedIn() && request.auth.uid in bookDoc.uids;
       }
 
-      allow read: if true;
-      allow create: if request.auth != null;
-      // Books can be updated if the current user has editing rights and either the updated data's published flag is false or the user's publisher flag is set to true.
-      allow update: if (bookIsEditable(resource.data) || request.auth.uid in resource.data.readuids) && (request.resource.data.published == false || request.auth.token.publisher == true);
-      allow delete: if bookIsEditable(resource.data);
+      // Anyone with any role on the book: owners, plus the edition and chapter
+      // editors the client denormalizes into readuids.
+      function collaborates(bookDoc) {
+        return signedIn() &&
+          (request.auth.uid in bookDoc.uids || request.auth.uid in bookDoc.get('readuids', []));
+      }
+
+      // Published books are public; drafts are visible only to collaborators.
+      // Reading a book that doesn't exist reveals nothing, so it's allowed and
+      // simply comes back missing.
+      allow read: if resource == null || resource.data.published == true || collaborates(resource.data);
+
+      // Anyone signed in can start a book, but only as its sole owner, and only
+      // a publisher can start one that's already published.
+      allow create: if signedIn() &&
+        request.resource.data.uids == [request.auth.uid] &&
+        request.resource.data.get('readuids', []) == [] &&
+        (request.resource.data.published == false || isPublisher());
+
+      // Owners can change anything; other collaborators keep the book's
+      // edition summary in sync, but can't change who owns it or its domain.
+      // Either way, publishing takes a publisher.
+      allow update: if
+        (owns(resource.data) || (collaborates(resource.data) && !changed().hasAny(['uids', 'domain']))) &&
+        (!changed().hasAny(['published']) || request.resource.data.published == false || isPublisher());
+
+      allow delete: if owns(resource.data);
 
       match /editions/{edition} {
 
         function getEdition() {
-          return get(/databases/$(database)/documents/books/$(book)/editions/$(edition)).data
+          return get(/databases/$(database)/documents/books/$(book)/editions/$(edition)).data;
         }
 
-        function editionIsEditable(editionDoc) {
-          return request.auth != null && (request.auth.uid in editionDoc.uids || bookIsEditable(getBook()))
+        // Book owners and edition editors.
+        function editsEdition(editionDoc) {
+          return signedIn() && (request.auth.uid in editionDoc.uids || owns(getBook()));
         }
 
-        // Editions can be read if they are published or the user has permissions to edit the edition or book.
-        allow read: if true;
-        // Anyone with book permissions can create or delete editions.
-        allow create: if bookIsEditable(getBook());
-        allow delete: if bookIsEditable(getBook());
-        // Anyone with book or edition permissions can edit the edition, unless they are trying to modify the published status of the
-        // edition, in which case they are only allowed if they are a publisher.
-        allow update: 
-          if request.auth != null && 
-             (editionIsEditable(resource.data) || (request.auth.uid in resource.data.chapteruids)) && 
-             (resource.data.published == request.resource.data.published || request.auth.token.publisher == true);
+        // Anyone who may edit some chapter of the edition.
+        function editsSomeChapter(editionDoc) {
+          return signedIn() && request.auth.uid in editionDoc.get('chapteruids', []);
+        }
+
+        function isPublished(editionDoc) {
+          return editionDoc.get('published', null) != null;
+        }
+
+        // Published editions are public; drafts only to the book's collaborators.
+        allow read: if resource == null || isPublished(resource.data) ||
+          editsEdition(resource.data) || editsSomeChapter(resource.data) || collaborates(getBook());
+
+        // Book owners create and delete editions; only publishers create
+        // already published ones.
+        allow create: if owns(getBook()) &&
+          (request.resource.data.get('published', null) == null || isPublisher());
+        allow delete: if owns(getBook());
+
+        // Edition editors can edit the edition. Chapter editors save chapter
+        // metadata and leases through the edition document too, but can't
+        // change who may edit it. Changing publication takes a publisher.
+        allow update: if
+          (editsEdition(resource.data) ||
+            (editsSomeChapter(resource.data) && !changed().hasAny(['uids', 'chapteruids', 'bookRef']))) &&
+          (!changed().hasAny(['published']) || isPublisher());
 
         match /chapters/{chapter} {
 
-          // This is not entirely right: this gives permission to anyone who has any chapter level permissions to edit
-          // any chapter. This relies on the front end to enforce chapter level permissions. Boo Firebase security rules.
-          // The only way to make this more precise would be to denormalize permissions data, replicating it on the chapter document.
-          function chapterIsEditable(edition) {
-            return (request.auth != null && request.auth.uid in edition.chapteruids) || editionIsEditable(edition);
+          // This is not entirely right: anyone with any chapter-level permission
+          // can edit any chapter of the edition. This relies on the front end to
+          // enforce chapter level permissions; the only way to make it precise
+          // would be to denormalize permissions onto each chapter document.
+          function editsChapters(editionDoc) {
+            return editsSomeChapter(editionDoc) || editsEdition(editionDoc);
           }
 
-          // Chapter text is readable if the book is published or the part or all of the edition is editable
-          allow read: if true;
-          // Only edition editors can create chapters.
-          allow create: if editionIsEditable(getEdition());
-          // Chapters can be edited by anyone with chapter, edition, or book level permissions.
-          allow update: if chapterIsEditable(getEdition());
-          // Only edition editors can delete chapters.
-          allow delete: if editionIsEditable(getEdition());
-
+          // Chapter text is public once its edition is published; until then,
+          // only collaborators may read it.
+          allow read: if isPublished(getEdition()) || editsChapters(getEdition()) || collaborates(getBook());
+          // Only edition editors can create or delete chapters.
+          allow create: if editsEdition(getEdition());
+          allow delete: if editsEdition(getEdition());
+          // Chapters can be edited by anyone with chapter, edition, or book permissions.
+          allow update: if editsChapters(getEdition());
         }
       }
     }

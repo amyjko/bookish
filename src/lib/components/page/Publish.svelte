@@ -14,40 +14,10 @@
     import Instructions from './Instructions.svelte';
     import Link from '../Link.svelte';
     import { PUBLIC_CONTEXT } from '$app/env/public';
-    import Button from '../app/Button.svelte';
-    import Feedback from '../app/Feedback.svelte';
 
     let auth = getUser();
     let edition = getEdition();
     let editable = isEditionEditable();
-
-    let publishing = false;
-    let feedback: string | undefined = $state(undefined);
-    let error: string | undefined = $state(undefined);
-    let url: string | undefined = $state(undefined);
-    async function requestPublish() {
-        if ($edition) {
-            publishing = true;
-            error = undefined;
-            feedback = 'Binding the book, this could take a minute...';
-            try {
-                const { publish } = await import('../../models/CRUD');
-                const result = await publish($edition);
-                if (typeof result === 'string') {
-                    error = result;
-                    feedback = undefined;
-                } else {
-                    url = result.url;
-                }
-            } catch (err) {
-                console.log(err);
-                feedback = undefined;
-                error = 'Unable to bundle the book for download :(';
-            } finally {
-                publishing = false;
-            }
-        }
-    }
 
     let publisher: boolean | undefined = $state(undefined);
 
@@ -97,20 +67,7 @@
                       )
                     : undefined}
         />
-        <!-- Disabled until we can find a way to properly build the book in a cloud function. -->
-        <!-- <Button
-            tooltip="Publish the book online"
-            disabled={publishing}
-            command={() => requestPublish()}>↓ download</Button
-        > -->
     </div>
-    {#if error}
-        <Feedback error>{error}</Feedback>
-    {:else if url}
-        <p>Your book is <Link to={url}>ready for download</Link>.</p>
-    {:else if feedback}
-        <Feedback>{feedback}</Feedback>
-    {/if}
     <div>
         <Note
             >{#if $edition.published}Last published {new Date(

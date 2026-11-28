@@ -9,7 +9,10 @@ import {
     query,
     where,
     deleteDoc,
+    deleteField,
+    runTransaction,
     type DocumentReference,
+    type FirestoreError,
     type QueryFieldFilterConstraint,
     onSnapshot,
 } from 'firebase/firestore';
@@ -30,78 +33,139 @@ const NO_DATABASE_CONNECTION = 'Not connected to database';
 //// READ BOOKS
 ///////////////
 
+/** Called when a listener fails, e.g. because the rules deny access or the
+ *  connection is lost. Listeners stop after an error. */
+export type ListenError = (error: FirestoreError) => void;
+
+/** Report listener failures somewhere visible when the caller doesn't. */
+const logListenError: ListenError = (error) =>
+    console.error('Listener failed', error);
+
+function toBooks(docs: { id: string; data: () => unknown }[]): Book[] {
+    return docs.map((doc) =>
+        Book.fromJSON(doc.id, doc.data() as BookSpecification),
+    );
+}
+
+/**
+ * Listen to the books matching all of the given constraints. Security rules
+ * only allow queries they can prove return readable books, so every query
+ * must be constrained by publication or by the reader's own role.
+ */
 function listenToBooks(
-    constraint: QueryFieldFilterConstraint,
+    constraints: QueryFieldFilterConstraint[],
     react: (books: Book[]) => void,
+    error: ListenError = logListenError,
 ): Unsubscribe {
     if (!db) throw NO_DATABASE_CONNECTION;
-    try {
-        return onSnapshot(
-            query(collection(db, 'books'), constraint),
-            (snapshot) =>
-                react(
-                    snapshot.empty
-                        ? []
-                        : snapshot.docs.map((doc) =>
-                              Book.fromJSON(
-                                  doc.id,
-                                  doc.data() as BookSpecification,
-                              ),
-                          ),
-                ),
-        );
-    } catch (err) {
-        throw 'Issue querying database';
-    }
+    return onSnapshot(
+        query(collection(db, 'books'), ...constraints),
+        (snapshot) => react(toBooks(snapshot.docs)),
+        error,
+    );
 }
 
 export function listenToPublishedBooks(
     react: (books: Book[]) => void,
+    error?: ListenError,
 ): Unsubscribe {
-    return listenToBooks(where('published', '==', true), react);
+    return listenToBooks([where('published', '==', true)], react, error);
 }
 
 export function listenToEditableBooks(
     userID: string,
     react: (books: Book[]) => void,
+    error?: ListenError,
 ): Unsubscribe {
-    return listenToBooks(where('uids', 'array-contains', userID), react);
+    return listenToBooks(
+        [where('uids', 'array-contains', userID)],
+        react,
+        error,
+    );
 }
 
 export function listenToPartiallyEditableBooks(
     userID: string,
     react: (books: Book[]) => void,
+    error?: ListenError,
 ): Unsubscribe {
-    return listenToBooks(where('readuids', 'array-contains', userID), react);
+    return listenToBooks(
+        [where('readuids', 'array-contains', userID)],
+        react,
+        error,
+    );
 }
 
+/**
+ * Listen to the books with the given subdomain that the current user may
+ * read: published ones, and drafts they collaborate on. That takes three
+ * queries, since rules can't prove an unconstrained domain query is safe;
+ * results are merged, and reported once each query has answered.
+ */
 export function listenToBooksByName(
     name: string,
-    react: (book: Book[]) => void,
+    react: (books: Book[]) => void,
+    error: ListenError = logListenError,
 ): Unsubscribe {
-    return listenToBooks(where('domain', '==', name), react);
+    const uid = auth?.currentUser?.uid;
+    const named = where('domain', '==', name);
+    const constraints: QueryFieldFilterConstraint[][] = [
+        [named, where('published', '==', true)],
+        ...(uid
+            ? [
+                  [named, where('uids', 'array-contains', uid)],
+                  [named, where('readuids', 'array-contains', uid)],
+              ]
+            : []),
+    ];
+    const results: (Book[] | undefined)[] = constraints.map(() => undefined);
+    let failed = false;
+    const unsubscribes = constraints.map((constraint, index) =>
+        listenToBooks(
+            constraint,
+            (books) => {
+                results[index] = books;
+                if (failed || results.some((r) => r === undefined)) return;
+                const byID = new Map<string, Book>();
+                for (const book of results.flat())
+                    if (book) byID.set(book.getID(), book);
+                react([...byID.values()]);
+            },
+            (e) => {
+                if (failed) return;
+                failed = true;
+                error(e);
+            },
+        ),
+    );
+    return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
 }
 
 export function listenToBookWithID(
     id: string,
     react: (book: Book | null) => void,
+    error: ListenError = logListenError,
 ): Unsubscribe {
     if (!db) throw NO_DATABASE_CONNECTION;
-    const ref = doc(db, 'books', id);
-    return onSnapshot(doc(db, 'books', id), (doc) => {
-        if (!doc.metadata.hasPendingWrites)
-            react(
-                doc.exists()
-                    ? Book.fromJSON(id, doc.data() as BookSpecification)
-                    : null,
-            );
-    });
+    return onSnapshot(
+        doc(db, 'books', id),
+        (doc) => {
+            if (!doc.metadata.hasPendingWrites)
+                react(
+                    doc.exists()
+                        ? Book.fromJSON(id, doc.data() as BookSpecification)
+                        : null,
+                );
+        },
+        error,
+    );
 }
 
 export function listenToEdition(
     bookID: string,
     editionID: string,
     react: (edition: Edition | null) => void,
+    error: ListenError = logListenError,
 ): Unsubscribe {
     if (!db) throw NO_DATABASE_CONNECTION;
 
@@ -118,6 +182,7 @@ export function listenToEdition(
                         : null,
                 );
         },
+        error,
     );
 }
 
@@ -125,6 +190,7 @@ export function listenToChapters(
     bookID: string,
     editionID: string,
     react: (chapters: [DocumentReference, string][]) => void,
+    error: ListenError = logListenError,
 ): Unsubscribe {
     if (!db) throw NO_DATABASE_CONNECTION;
 
@@ -142,6 +208,7 @@ export function listenToChapters(
             });
             react(chapters);
         },
+        error,
     );
 }
 
@@ -153,8 +220,7 @@ export function listenToChapters(
 export async function getUserEmails(
     uids: string[],
 ): Promise<Map<string, string> | null> {
-    if (!functions)
-        throw Error("Can't publish, no connection to Firebase functions.");
+    if (!functions) throw Error('Not connected to Firebase functions.');
 
     // The function only answers signed-in users, and a page load can get here
     // before Firebase has restored the sign-in, so wait for it.
@@ -174,8 +240,7 @@ export async function getUserEmails(
 }
 
 export async function createUser(email: string): Promise<string | null> {
-    if (!functions)
-        throw Error("Can't publish, no connection to Firebase functions.");
+    if (!functions) throw Error('Not connected to Firebase functions.');
 
     const createUserWithEmail = httpsCallable<{ email: string }, string>(
         functions,
@@ -283,8 +348,12 @@ export async function createNewEdition(book: Book): Promise<Book> {
     const latestDraft = Edition.fromJSON(latestDraftDoc.ref, latestDraftData);
 
     // Make a copy without chapter and edition refs, because we want to create new ones,
-    // and with an incremented edition number.
-    let newEdition = latestDraft.withoutRefs();
+    // with an incremented edition number, as an unpublished draft (only
+    // publishers may create published editions, and a new edition isn't).
+    let newEdition = latestDraft
+        .withoutRefs()
+        .withIncrementedEditionNumber()
+        .asPublished(false);
 
     // Create a copy of the existing draft as a new edition.
     const newEditionRef = await addDoc(
@@ -292,10 +361,8 @@ export async function createNewEdition(book: Book): Promise<Book> {
         newEdition.toObject(),
     );
 
-    // Create a new edition that has the new ref and an updated edition number.
-    newEdition = newEdition
-        .withRef(newEditionRef)
-        .withIncrementedEditionNumber();
+    // Remember the new edition's ref.
+    newEdition = newEdition.withRef(newEditionRef);
 
     // Add the chapter text of the existing edition into the new edition's chapters, so it gets copied over. We have to do this because the chapter text is stored in the chapter documents, not the edition document.
     const textByID = new Map<string, string>();
@@ -329,6 +396,13 @@ export async function createNewEdition(book: Book): Promise<Book> {
     return book;
 }
 
+/**
+ * Take (lock) or release a lease on some content of an edition, so two
+ * people don't edit it at once. Only the edition's `active` field is written,
+ * in a transaction, so a lease can't overwrite edits made elsewhere since the
+ * edition was loaded, and can't be taken while someone else holds it.
+ * Returns whether the caller holds the lease afterwards.
+ */
 export async function updateLock(
     edition: Edition,
     uid: string,
@@ -336,16 +410,28 @@ export async function updateLock(
     lock: boolean,
 ): Promise<boolean> {
     if (!db) throw NO_DATABASE_CONNECTION;
-    if (edition.editionRef === undefined) return false;
+    const database = db;
+    const editionRef = edition.editionRef;
+    if (editionRef === undefined) return false;
+    const ref = doc(database, editionPath(edition.bookRef.id, editionRef.id));
 
-    if (lock && edition.hasLease(uid, content)) return true;
-    if (!lock && !edition.hasLease(uid, content)) return true;
-
-    await setDoc(
-        doc(db, editionPath(edition.bookRef.id, edition.editionRef.id)),
-        edition.withLock(uid, content, lock).toObject(),
-    );
-    return lock;
+    return runTransaction(database, async (transaction) => {
+        const current = await transaction.get(ref);
+        const active = (current.data()?.active ?? {}) as Record<string, string>;
+        const holder = active[content];
+        if (lock) {
+            if (holder === uid) return true;
+            if (holder !== undefined) return false;
+            transaction.update(ref, { [`active.${content}`]: uid });
+            return true;
+        } else {
+            if (holder === uid)
+                transaction.update(ref, {
+                    [`active.${content}`]: deleteField(),
+                });
+            return false;
+        }
+    });
 }
 
 /**
@@ -439,7 +525,7 @@ export async function updateEdition(
                 previousKeys.length !== newKeys.length ||
                 !previousKeys.every((key) => previousInfo[key] === newInfo[key])
             ) {
-                updateBook(
+                await updateBook(
                     book.withRevisedEdition(previousEdition, newEdition),
                 );
             }
@@ -461,50 +547,17 @@ export async function updateBook(book: Book): Promise<void> {
     await setDoc(doc(db, 'books', book.getID()), book.toJSON());
 }
 
+/**
+ * Whether no book has claimed this subdomain yet. Drafts aren't readable by
+ * everyone, so this asks a function that can see every book.
+ */
 export async function isSubdomainAvailable(
     subdomain: string,
 ): Promise<boolean> {
-    if (!db) throw Error('Not connected to Firebase.');
-
-    return (await getBookIDWithSubdomain(subdomain)) === null;
-}
-
-export async function getBookIDWithSubdomain(
-    subdomain: string,
-): Promise<string | null> {
-    if (!db) throw Error('Not connected to Firebase.');
-    const matches = await getDocs(
-        query(collection(db, 'books'), where('domain', '==', subdomain)),
+    if (!functions) throw Error('Not connected to Firebase.');
+    const check = httpsCallable<{ domain: string }, { available: boolean }>(
+        functions,
+        'isSubdomainAvailableGen2',
     );
-
-    return matches.empty ? null : matches.docs[0].id;
-}
-
-export async function publish(
-    edition: Edition,
-): Promise<string | { url: string }> {
-    if (!db) throw Error('Cannot publish, no database connection');
-    if (!functions) throw Error('Cannot publish, no cloud connection');
-
-    const editionRef = edition.getEditionRef();
-    const bookRef = edition.getBookRef();
-
-    if (editionRef === undefined) return `Cannot publish, no edition ID`;
-
-    // Get a reference to the publishing function
-    const publishEdition = httpsCallable<
-        { bookID: string; editionID: string },
-        string
-    >(functions, 'publishEdition');
-
-    // Call the function, passing
-    const result = await publishEdition({
-        bookID: bookRef.id,
-        editionID: editionRef.id,
-    });
-
-    return result.data;
-
-    // Update the edition's published status in the book.
-    // await updateBook(book.withEditionAsPublished(true, index));
+    return (await check({ domain: subdomain })).data.available;
 }
