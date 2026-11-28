@@ -9,6 +9,7 @@
     import QuoteNode from '#lib/models/chapter/QuoteNode.js';
     import RuleNode from '#lib/models/chapter/RuleNode.js';
     import TableNode from '#lib/models/chapter/TableNode.js';
+    import SymbolBlockNode from '#lib/models/chapter/SymbolBlockNode.js';
 
     import Callout from './Callout.svelte';
     import CaptionedCode from './CaptionedCode.svelte';
@@ -19,6 +20,7 @@
     import Quote from './Quote.svelte';
     import Rule from './Rule.svelte';
     import Table from './Table.svelte';
+    import Block from './Block.svelte';
     import Problem from './Problem.svelte';
     import { isChapterEditable } from '../page/Contexts';
 
@@ -40,5 +42,22 @@
 {:else if node instanceof ErrorNode}<ErrorMessage {node} />
 {:else if node instanceof RuleNode}<Rule {node} />
 {:else if node instanceof TableNode}<Table {node} />
+{:else if node instanceof SymbolBlockNode}<div
+        class="bookish-symbol-block"
+        data-nodeid={node.nodeID}
+        contenteditable="false"
+    >
+        {#each node.getBlocks() as block (block.nodeID)}<Block
+                node={block}
+            />{/each}
+    </div>
 {:else}<p><Problem>Unknown node type</Problem></p>
 {/if}
+
+<style>
+    /* Lines of symbols expand to blocks that aren't the chapter's text, so
+       they can't be edited, but lay out as if they were the chapter's own. */
+    .bookish-symbol-block {
+        display: contents;
+    }
+</style>

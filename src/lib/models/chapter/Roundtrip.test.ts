@@ -149,6 +149,7 @@ const canonical: [string, string][] = [
     ['inline comment', 'Text %a comment% more.'],
     ['label', ':intro An introduction.'],
     ['label mid paragraph', 'Some :label text.'],
+    ['label before punctuation', 'Some _Legion:Scribe_ and :a, :b.'],
     [
         'escaped reserved characters',
         'a \\_ \\* \\` \\< \\^ \\{ \\~ \\[ \\@ \\\\ b',

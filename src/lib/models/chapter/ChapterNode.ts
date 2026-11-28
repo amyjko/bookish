@@ -10,6 +10,7 @@ import CitationsNode from './CitationsNode';
 import LabelNode from './LabelNode';
 import CommentNode from './CommentNode';
 import BlocksNode from './BlocksNode';
+import SymbolBlockNode from './SymbolBlockNode';
 
 export default class ChapterNode extends BlocksNode {
     #metadata: Bookkeeping;
@@ -55,10 +56,14 @@ export default class ChapterNode extends BlocksNode {
         );
     }
 
+    /** Headers, including those that lines of symbols expand to. */
     getHeaders(): ParagraphNode[] {
-        return this.getNodes().filter(
-            (n): n is ParagraphNode =>
-                n instanceof ParagraphNode && n.getLevel() > 0,
+        return this.getNodes().flatMap((n) =>
+            n instanceof SymbolBlockNode
+                ? n.getHeaders()
+                : n instanceof ParagraphNode && n.getLevel() > 0
+                  ? [n]
+                  : [],
         );
     }
 

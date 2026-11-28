@@ -24,6 +24,7 @@ import type BlockNode from './BlockNode';
 import type Bookkeeping from './Bookkeeping';
 import LineBreakNode from './LineBreakNode';
 import SymbolNode from './SymbolNode';
+import SymbolBlockNode from './SymbolBlockNode';
 import { LINE_BREAK } from './Symbols';
 
 const numberedRE = /^[0-9]+\.+/;
@@ -368,8 +369,11 @@ export default class Parser {
     }
 
     parseBlock(): BlockNode {
+        // Parse lines of symbols whose definitions make blocks.
+        const symbols = this.nextIs('@') ? this.parseSymbolBlock() : undefined;
+        if (symbols) return symbols;
         // Parse a comment line
-        if (this.nextIs('%')) return this.parseBlockComment();
+        else if (this.nextIs('%')) return this.parseBlockComment();
         // Parse and return a header if it starts with a hash
         else if (this.nextIs('#')) return this.parseHeader();
         // Parse and return a horizontal rule if the line is only dashes
@@ -1007,20 +1011,104 @@ export default class Parser {
      * still resolve; otherwise it's the letters and numbers after the @. A
      * symbol with no definition still keeps its name, so it is saved as written.
      */
+    /**
+     * The longest name of a symbol in scope that the text after the @ at the
+     * given index continues with, ending at the end of a name.
+     */
+    matchSymbol(
+        symbols: Record<string, string>,
+        index: number,
+    ): string | undefined {
+        return Object.keys(symbols)
+            .filter(
+                (candidate) =>
+                    candidate.length > 0 &&
+                    this.text.startsWith(candidate, index) &&
+                    !symbolNameRE.test(
+                        this.text.charAt(index + candidate.length),
+                    ),
+            )
+            .sort((a, b) => b.length - a.length)[0];
+    }
+
+    /**
+     * Symbols used to be expanded into the text before parsing, so books use
+     * symbols as macros for blocks: a line that is a symbol can be a header,
+     * and consecutive lines that start with symbols can be the rows of one
+     * table, each line continuing its symbol's row with more cells. Parse a
+     * run of lines that each start with a defined symbol as the blocks they
+     * make when each line's first symbol is replaced by its definition,
+     * keeping the lines as written, so they are saved unchanged. If that only
+     * makes plain paragraphs, the symbols are left to parse inline, so they
+     * stay editable in their paragraph.
+     */
+    parseSymbolBlock(): SymbolBlockNode | undefined {
+        const symbols = this.getSymbols();
+        const lines: string[] = [];
+        const expanded: string[] = [];
+        const names = new Set(this.resolving);
+        const start = this.index;
+        let index = this.index;
+        while (this.text.charAt(index) === '@') {
+            const name = this.matchSymbol(symbols, index + 1);
+            if (name === undefined || this.resolving.has(name)) break;
+            const newline = this.text.indexOf('\n', index);
+            const end = newline < 0 ? this.text.length : newline;
+            lines.push(this.text.substring(index, end));
+            expanded.push(
+                symbols[name] +
+                    this.text.substring(index + 1 + name.length, end),
+            );
+            names.add(name);
+            this.index = end;
+            // Continue if the next line starts with another symbol.
+            index = end + 1;
+        }
+        if (lines.length === 0) return undefined;
+
+        const blocks = new Parser(
+            this.book,
+            expanded.join('\n'),
+            { ...this.inherited, ...this.metadata.symbols },
+            names,
+        ).parseBlocks();
+
+        if (
+            blocks.every(
+                (block) =>
+                    block instanceof ParagraphNode && block.getLevel() === 0,
+            )
+        ) {
+            // Leave the symbols to be parsed inline.
+            this.index = start;
+            return undefined;
+        }
+
+        // A table ends by reading its last row's newline, as it did when
+        // its rows were expanded into the text, so that blank lines after it
+        // aren't read as an empty paragraph.
+        if (blocks[blocks.length - 1] instanceof TableNode && this.nextIs('\n'))
+            this.read();
+
+        return new SymbolBlockNode(lines, blocks);
+    }
+
+    /** Parse blocks until the end of the text. */
+    parseBlocks(): BlockNode[] {
+        const blocks: BlockNode[] = [];
+        while (this.more()) {
+            blocks.push(this.parseBlock());
+            while (this.nextIsWhitespace()) this.read();
+        }
+        return blocks;
+    }
+
     parseSymbol(): SymbolNode | TextNode {
         // Read the @
         this.read();
 
         const symbols = this.getSymbols();
-        const rest = this.rest();
-        let name = Object.keys(symbols)
-            .filter(
-                (candidate) =>
-                    candidate.length > 0 &&
-                    rest.startsWith(candidate) &&
-                    !symbolNameRE.test(rest.charAt(candidate.length)),
-            )
-            .sort((a, b) => b.length - a.length)[0];
+        let name = this.matchSymbol(symbols, this.index);
 
         if (name === undefined) {
             name = '';
