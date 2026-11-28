@@ -1,0 +1,205 @@
+/**
+ * The (app) layout's save pipeline when Firebase misbehaves: writes that
+ * fail, writes that are slow, and edits that arrive mid-save. Firestore is
+ * replaced by a fake that applies updateEdition's diffing the way the real
+ * one does, so each test can check what would actually be stored.
+ */
+import { render } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import type Book from '#lib/models/book/Book.js';
+import type Edition from '#lib/models/book/Edition.js';
+import SaveHarness from './SaveHarness.svelte';
+import { installRouteTestShims } from './shims';
+import { makeBook, makeEdition } from './fixtures';
+
+const backend = vi.hoisted(() => ({
+    /** Chapter text as stored, by chapter ID. */
+    stored: new Map<string, string>(),
+    /** Edition titles as stored. */
+    title: undefined as string | undefined,
+    /** How many upcoming edition/book writes should fail. */
+    editionFailures: 0,
+    bookFailures: 0,
+    /** If set, edition writes wait for this before completing. */
+    gate: undefined as Promise<void> | undefined,
+    editionWrites: 0,
+    bookWrites: 0,
+}));
+
+vi.mock('$app/state', () => ({
+    page: {
+        route: { id: '/(app)/write/[bookid]' },
+        params: {},
+        url: new URL('http://localhost/write'),
+    },
+}));
+vi.mock('$app/navigation', () => ({ goto: () => Promise.resolve() }));
+
+vi.mock('#lib/models/CRUD.js', () => ({
+    getUserEmails: () => Promise.resolve(new Map()),
+    updateLock: () => Promise.resolve(true),
+    updateBook: async () => {
+        backend.bookWrites++;
+        if (backend.bookFailures > 0) {
+            backend.bookFailures--;
+            throw Object.assign(new Error('unavailable'), {
+                code: 'unavailable',
+            });
+        }
+    },
+    // Like the real updateEdition: chapter text is written only when it
+    // differs from the previously saved edition's.
+    updateEdition: async (
+        _book: Book,
+        previous: Edition | undefined,
+        next: Edition,
+    ) => {
+        backend.editionWrites++;
+        if (backend.gate) await backend.gate;
+        if (backend.editionFailures > 0) {
+            backend.editionFailures--;
+            throw Object.assign(new Error('unavailable'), {
+                code: 'unavailable',
+            });
+        }
+        for (const chapter of next.chapters) {
+            const before = previous?.getChapter(chapter.id)?.text;
+            if (chapter.text !== null && chapter.text !== before)
+                backend.stored.set(chapter.id, chapter.text);
+        }
+        backend.title = next.getTitle();
+        return new Map();
+    },
+}));
+
+vi.mock('#lib/models/Firebase.js', () => ({
+    app: undefined,
+    auth: {
+        onAuthStateChanged: (callback: (user: unknown) => void) => {
+            callback({ uid: 'someuser' });
+            return () => undefined;
+        },
+        signOut: () => Promise.resolve(),
+    },
+    db: undefined,
+    storage: undefined,
+    functions: undefined,
+}));
+
+beforeAll(installRouteTestShims);
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    backend.stored.clear();
+    backend.title = undefined;
+    backend.editionFailures = 0;
+    backend.bookFailures = 0;
+    backend.gate = undefined;
+    backend.editionWrites = 0;
+    backend.bookWrites = 0;
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+/** Let debounces, retries, and pending writes run. */
+async function wait(ms: number) {
+    await vi.advanceTimersByTimeAsync(ms);
+    await tick();
+}
+
+function withText(edition: Edition, text: string) {
+    const chapter = edition.getChapter('chapter1')!;
+    return edition.withRevisedChapter(chapter, chapter.withText(text));
+}
+
+async function mount() {
+    const book = makeBook();
+    const original = makeEdition();
+    const screen = render(SaveHarness, {
+        props: { book, edition: original },
+    });
+    // The first save establishes what's stored.
+    await wait(1500);
+    const status = () => screen.getByTestId('status').textContent;
+    return { screen, book, original, status };
+}
+
+test('text from a failed save is still saved by the next one', async () => {
+    const { screen, original, status } = await mount();
+
+    expect(backend.editionWrites).toBe(1);
+    backend.editionFailures = 1;
+    const edited = withText(original, 'Edited during an outage.');
+    await screen.rerender({ edition: edited });
+    await wait(1500);
+    expect(backend.editionWrites).toBe(2);
+    expect(status()).toBe('Error');
+
+    // A later, unrelated edit saves successfully...
+    await screen.rerender({ edition: edited.withTitle('Retitled') });
+    await wait(1500);
+    // ...and must carry the chapter text the failed save didn't store.
+    expect(backend.title).toBe('Retitled');
+    expect(backend.stored.get('chapter1')).toBe('Edited during an outage.');
+    expect(status()).toBe('Saved');
+});
+
+test('a failed save is retried until it succeeds', async () => {
+    const { screen, original, status } = await mount();
+
+    backend.editionFailures = 2;
+    await screen.rerender({ edition: withText(original, 'Keep trying.') });
+    await wait(1500);
+    expect(status()).toBe('Error');
+
+    // No further edits: the pipeline must retry on its own.
+    await wait(60000);
+    expect(backend.stored.get('chapter1')).toBe('Keep trying.');
+    expect(status()).toBe('Saved');
+});
+
+test('retitling an edition saves without an effect cycle', async () => {
+    const { screen, original, status } = await mount();
+    await screen.rerender({ edition: original.withTitle('Retitled') });
+    await wait(1500);
+    expect(backend.title).toBe('Retitled');
+    expect(status()).toBe('Saved');
+});
+
+test('a failed book save is reported, not shown as saved', async () => {
+    const { screen, book, status } = await mount();
+
+    backend.bookFailures = 1;
+    await screen.rerender({ book: book.withTitle('New title') });
+    await wait(1500);
+    expect(status()).toBe('Error');
+
+    // And it's retried.
+    const writes = backend.bookWrites;
+    await wait(60000);
+    expect(backend.bookWrites).toBeGreaterThan(writes);
+    expect(status()).toBe('Saved');
+});
+
+test('edits made while a save is in flight are saved too', async () => {
+    const { screen, original, status } = await mount();
+
+    let open = () => {};
+    backend.gate = new Promise<void>((resolve) => (open = resolve));
+    const first = withText(original, 'First draft.');
+    await screen.rerender({ edition: first });
+    await wait(1500);
+    expect(status()).toBe('Saving');
+
+    // Typing continues while the first save is still waiting on the network.
+    await screen.rerender({ edition: withText(first, 'Second draft.') });
+    await wait(10);
+    backend.gate = undefined;
+    open();
+    await wait(3000);
+
+    expect(backend.stored.get('chapter1')).toBe('Second draft.');
+    expect(status()).toBe('Saved');
+});

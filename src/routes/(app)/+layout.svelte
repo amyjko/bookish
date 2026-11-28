@@ -3,7 +3,7 @@
     import Header from './Header.svelte';
     import Auth from '#lib/components/Auth.svelte';
     import { writable, type Writable } from 'svelte/store';
-    import { onMount, setContext } from 'svelte';
+    import { onMount, setContext, untrack } from 'svelte';
     import {
         CARET,
         BOOK,
@@ -84,17 +84,56 @@
         }, 1000);
     }
 
-    /** Save whatever edition is stored. Also internal bookkeeping, not $state. */
+    /** The edition as last stored in Firestore: what the next save diffs
+     *  against. Internal bookkeeping, not $state. It only advances when a
+     *  save succeeds, so a failed save's changes are carried by the next. */
     let previousSavedEdition: Edition | undefined = undefined;
-    /**
-     * Note whether the update was due to us storing the revised edition from the
-     * database so that we don't get in an infinite loop of saving.
-     */
+    /** Whether an edition save is in flight, and whether another was asked
+     *  for meanwhile; saves never overlap, since each diffs against the last. */
+    let savingEdition = false;
+    let editionSaveRequested = false;
+    /** Failed saves retry with backoff, capped, until one succeeds. */
+    let editionRetry: NodeJS.Timeout | undefined = undefined;
+    let bookRetry: NodeJS.Timeout | undefined = undefined;
+    let editionFailures = 0;
+    let bookFailures = 0;
+    /** The book and edition save separately; show the worse of the two, so
+     *  one succeeding never hides the other failing. */
+    const saveStates = {
+        book: BookSaveStatus.Saved,
+        edition: BookSaveStatus.Saved,
+    };
+    const severity = [
+        BookSaveStatus.Saved,
+        BookSaveStatus.Changed,
+        BookSaveStatus.Saving,
+        BookSaveStatus.Error,
+    ];
+    function setStatus(which: 'book' | 'edition', value: BookSaveStatus) {
+        saveStates[which] = value;
+        status.set(
+            severity.indexOf(saveStates.book) >
+                severity.indexOf(saveStates.edition)
+                ? saveStates.book
+                : saveStates.edition,
+        );
+    }
+    const backoff = (failures: number) =>
+        Math.min(30000, 1000 * 2 ** Math.min(failures, 5));
+
     async function saveEdition() {
         if ($edition === undefined) return;
+        if (savingEdition) {
+            editionSaveRequested = true;
+            return;
+        }
+        clearTimeout(editionRetry);
 
+        // Save the edition as it is now; edits made while this save is in
+        // flight are saved by the next.
+        const saving = $edition;
         const previousDocID = previousSavedEdition?.getEditionRef()?.id;
-        const newDocID = $edition.getEditionRef()?.id;
+        const newDocID = saving.getEditionRef()?.id;
 
         // If there's a book, and there's an edition but no previous doc, or we're updating the same doc,
         // update the edition.
@@ -105,50 +144,76 @@
                     previousDocID !== undefined &&
                     newDocID === previousDocID))
         ) {
-            status.set(BookSaveStatus.Saving);
+            savingEdition = true;
+            setStatus('edition', BookSaveStatus.Saving);
             try {
                 // Get the chapter refs from the updated edition
                 const newChapterRefs = await updateEdition(
                     $book,
                     previousSavedEdition,
-                    $edition,
+                    saving,
                 );
 
-                // If we succeeded, update all of the chapters with the new chapter references, if there are any.
-                let revisedEdition = $edition;
-                for (const [id, ref] of newChapterRefs) {
-                    const chap = revisedEdition.chapters.find(
-                        (chapter) => chapter.id === id,
-                    );
-                    if (chap && chap.ref === undefined) {
-                        revisedEdition = revisedEdition.withRevisedChapter(
-                            chap,
-                            chap.withRef(ref),
+                // New chapters now have documents; record their refs.
+                const withRefs = (revised: Edition) => {
+                    for (const [id, ref] of newChapterRefs) {
+                        const chap = revised.chapters.find(
+                            (chapter) => chapter.id === id,
                         );
+                        if (chap && chap.ref === undefined)
+                            revised = revised.withRevisedChapter(
+                                chap,
+                                chap.withRef(ref),
+                            );
                     }
-                }
-                // Set the edition after we save it, since things like chapter refs can change for new chapters.
-                edition.set(revisedEdition);
+                    return revised;
+                };
+                const saved = withRefs(saving);
+                previousSavedEdition = saved;
+                editionFailures = 0;
 
-                status.set(BookSaveStatus.Saved);
+                // Set the edition after we save it, since things like chapter refs can change for new chapters.
+                const current = $edition;
+                const edited = current !== saving;
+                const revised = edited ? withRefs(current) : saved;
+                if (revised !== current) edition.set(revised);
+
+                setStatus('edition', 
+                    edited || editionSaveRequested
+                        ? BookSaveStatus.Changed
+                        : BookSaveStatus.Saved,
+                );
             } catch (error) {
                 console.error(error);
-                status.set(BookSaveStatus.Error);
+                setStatus('edition', BookSaveStatus.Error);
+                editionFailures++;
+                editionRetry = setTimeout(
+                    saveEdition,
+                    backoff(editionFailures),
+                );
             } finally {
-                previousSavedEdition = $edition;
+                savingEdition = false;
+                if (editionSaveRequested) {
+                    editionSaveRequested = false;
+                    editionTimer = debounce(editionTimer, saveEdition);
+                }
             }
         }
     }
 
     async function saveBook() {
         if ($book) {
-            status.set(BookSaveStatus.Saving);
+            clearTimeout(bookRetry);
+            setStatus('book', BookSaveStatus.Saving);
             try {
-                updateBook($book);
-                status.set(BookSaveStatus.Saved);
+                await updateBook($book);
+                bookFailures = 0;
+                setStatus('book', BookSaveStatus.Saved);
             } catch (error) {
-                console.log(error);
-                status.set(BookSaveStatus.Error);
+                console.error(error);
+                setStatus('book', BookSaveStatus.Error);
+                bookFailures++;
+                bookRetry = setTimeout(saveBook, backoff(bookFailures));
             }
         }
     }
@@ -179,7 +244,7 @@
             );
         }
 
-        status.set(BookSaveStatus.Changed);
+        setStatus('edition', BookSaveStatus.Changed);
         editionTimer = debounce(editionTimer, saveEdition);
     }
 
@@ -215,12 +280,15 @@
     // When the edition changes, update the book and debounce a save.
     $effect(() => {
         // If the changed edition is different from the previously saved one, schedule a save.
-        if ($edition && $edition !== previousSavedEdition) scheduleSave();
+        // Untracked: scheduleSave reads and writes the book store, which
+        // would otherwise make this effect re-run itself forever whenever
+        // the edition's title, cover, authors, or description change.
+        if ($edition && $edition !== previousSavedEdition) untrack(scheduleSave);
     });
     // When the book changes, debounce a save.
     $effect(() => {
         if ($book) {
-            status.set(BookSaveStatus.Changed);
+            setStatus('book', BookSaveStatus.Changed);
             bookTimer = debounce(bookTimer, saveBook);
         }
     });
