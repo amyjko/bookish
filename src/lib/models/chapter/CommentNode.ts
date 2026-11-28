@@ -38,7 +38,7 @@ export default class CommentNode extends AtomNode<FormatNode> {
             previousText !== undefined && !previousText.getText().endsWith(' ')
                 ? ' '
                 : ''
-        }%${this.getMeta().toBookdown()}%`;
+        }%${this.getMeta().toBookdown('%')}%`;
     }
 
     copy() {

@@ -112,7 +112,7 @@ export default class EmbedNode extends BlockNode {
     toBookdown(): string {
         return `|${this.#urls}|${
             this.#description
-        }|${this.#caption.toBookdown()}|${this.#credit.toBookdown()}|${
+        }|${this.#caption.toBookdown('|')}|${this.#credit.toBookdown('|')}|${
             this.#position === '|' ? '' : this.#position
         }`;
     }

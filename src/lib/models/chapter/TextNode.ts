@@ -5,6 +5,7 @@ import Node from './Node';
 import AtomNode from './AtomNode';
 import BlocksNode from './BlocksNode';
 import type RootNode from './RootNode';
+import { LINE_BREAK } from './Symbols';
 
 export default class TextNode extends Node {
     readonly #text: string;
@@ -40,21 +41,29 @@ export default class TextNode extends Node {
         return this.#text;
     }
 
-    toBookdown(): string {
-        // Escape all characters with special meaning inside content nodes: _*`<^{~\[@% and :'s with no space after
-        return this.#text
-            .replace(/\\/g, '\\\\') // This has to go first! Otherwise it breaks all of the others below.
-            .replace(/_/g, '\\_')
-            .replace(/\*/g, '\\*')
-            .replace(/`/g, '\\`')
-            .replace(/</g, '\\<')
-            .replace(/\^/g, '\\^')
-            .replace(/{/g, '\\{')
-            .replace(/~/g, '\\~')
-            .replace(/ %/g, ' \\%')
-            .replace(/\[/g, '\\[')
-            .replace(/@/g, '\\@')
-            .replace(/(:)([a-z])/g, '\\:$2');
+    toBookdown(awaiting?: string): string {
+        return TextNode.escape(this.#text, awaiting);
+    }
+
+    /**
+     * Escape every character with special meaning inside content: \_*`<^{~[@,
+     * the line break symbol, a % that could start a comment, a : before a
+     * letter (which would start a label), and the delimiter that ends the
+     * content this text is in, if any (such as the } closing a footnote).
+     */
+    static escape(text: string, awaiting?: string): string {
+        let escaped = '';
+        for (let i = 0; i < text.length; i++) {
+            const char = text.charAt(i);
+            const reserved =
+                '\\_*`<^{~[@'.includes(char) ||
+                char === LINE_BREAK ||
+                char === awaiting ||
+                (char === '%' && (i === 0 || /\s/.test(text.charAt(i - 1)))) ||
+                (char === ':' && /[a-z]/i.test(text.charAt(i + 1)));
+            escaped += reserved ? '\\' + char : char;
+        }
+        return escaped;
     }
 
     toHTML() {
