@@ -181,7 +181,7 @@ export default class Edition {
             // APA Format. Could eventually support multiple formats.
             let [authors, year, title, source, url, summary] = ref;
 
-            if (source.charAt(0) === '#') {
+            if (source !== undefined && source.charAt(0) === '#') {
                 let src = edition.getSource(source);
                 if (src !== null) source = src;
             }
@@ -533,39 +533,34 @@ export default class Edition {
     }
 
     withRevisedChapter(previous: Chapter, edited: Chapter) {
+        // If the chapter's ID changed, links to it (|id] and |id:label]) need the new ID,
+        // in every chapter, including the renamed chapter's links to itself.
+        const renamed = previous.id !== edited.id;
+        const relink = (chapter: Chapter) => {
+            if (!renamed || chapter.text === null) return chapter;
+            const revisedText = Edition.withChapterLinksRenamed(
+                chapter.text,
+                previous.id,
+                edited.id,
+            );
+            return revisedText === chapter.text
+                ? chapter
+                : chapter.withText(revisedText);
+        };
         return this.withChapters(
-            this.chapters.map((chapter) => {
-                // Is this the edited chapter? Return the edited one.
-                if (chapter === previous) return edited;
+            this.chapters.map((chapter) =>
+                relink(chapter === previous ? edited : chapter),
+            ),
+        );
+    }
 
-                // If it's a different chapter, did the chapter change it's ID? Change all links to the chapter to have the new ID.
-                if (previous.id !== edited.id) {
-                    // Start with the chapter as is.
-                    let newChapter = chapter;
-
-                    // Replace the chapter ID in the chapter's text.
-                    if (newChapter.text !== null) {
-                        const revisedText = newChapter.text.replaceAll(
-                            new RegExp(
-                                `\\|(${previous.id})(:[a-zA-Z0-9]+)?\\]`,
-                                'g',
-                            ),
-                            `|${edited.id}$2]`,
-                        );
-                        if (revisedText !== chapter.text) {
-                            newChapter = newChapter.withText(revisedText);
-                            console.log(
-                                'Updated chapter text: ' + newChapter.text,
-                            );
-                        }
-                    }
-
-                    // Return the possibily revised chapter.
-                    return newChapter;
-                }
-                // Otherwise, just return the chapter as is.
-                else return chapter;
-            }),
+    /** Replace links to the chapter with the given ID with links to the new ID. */
+    static withChapterLinksRenamed(text: string, from: string, to: string) {
+        // Escape the ID, so that characters with special meaning in regular expressions match literally.
+        const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return text.replaceAll(
+            new RegExp(`\\|${escaped}(:[a-zA-Z0-9]+)?\\]`, 'g'),
+            (_, label: string | undefined) => `|${to}${label ?? ''}]`,
         );
     }
 
@@ -645,6 +640,7 @@ export default class Edition {
         let index = this.chapters.findIndex(
             (chapter) => chapter.getID() === chapterID,
         );
+        if (index < 0) return this;
         if (index + increment < 0 || index + increment >= this.chapters.length)
             return this;
 
@@ -1376,9 +1372,19 @@ export default class Edition {
 
     getEditionLabel() {
         const num = this.number;
-        return `${num}${
-            num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : ''
-        }`;
+        const lastTwo = Math.abs(num) % 100;
+        const last = Math.abs(num) % 10;
+        const suffix =
+            lastTwo >= 11 && lastTwo <= 13
+                ? 'th'
+                : last === 1
+                  ? 'st'
+                  : last === 2
+                    ? 'nd'
+                    : last === 3
+                      ? 'rd'
+                      : 'th';
+        return `${num}${suffix}`;
     }
 
     getInfo(): EditionInfo | undefined {
