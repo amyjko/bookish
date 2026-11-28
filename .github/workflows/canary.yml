@@ -1,0 +1,36 @@
+# Weekly: run the Firebase-dependent suites against the newest Firebase SDKs,
+# Cloud Functions packages, firebase-tools, and emulators that our version
+# ranges allow, so a breaking Firebase change shows up here before a routine
+# dependency bump (or production) runs into it. Nothing is committed; a
+# failure means: read the contract test that broke before bumping.
+name: Firebase canary
+'on':
+    schedule:
+        - cron: '17 14 * * 1'
+    workflow_dispatch:
+jobs:
+    canary:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 24
+                  cache: npm
+            - uses: actions/setup-java@v5
+              with:
+                  distribution: temurin
+                  java-version: 21
+            - run: npm ci
+            - run: npm ci --prefix functions
+            # Move only the Firebase packages to the newest versions in range.
+            - run: npm update firebase firebase-admin firebase-tools
+            - run: npm update --prefix functions firebase-admin firebase-functions
+            - name: Versions under test
+              run: npm ls firebase firebase-admin firebase-tools && npm ls --prefix functions firebase-admin firebase-functions
+            # No emulator cache: fetch the emulators this firebase-tools wants.
+            - run: npm run env
+            - run: npm run test:emu
+            - run: npx playwright install --with-deps chromium
+            - run: npm run test:e2e:emu
