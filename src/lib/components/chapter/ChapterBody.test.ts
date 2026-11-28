@@ -168,6 +168,31 @@ test('looks up symbols the parser could not resolve, such as pasted ones', () =>
     );
 });
 
+test('renders lines of block symbols as a header and a table', () => {
+    const edition = editionWithSymbols({
+        header: '# Relevant standards',
+        tableHeader: ',Standard| Description',
+        row: ',1a| Apply *practices*.',
+    });
+    const { container } = renderWithEdition(
+        Parser.parseChapter(
+            edition,
+            '@header\n\n@tableHeader| Chapters\n@row| All',
+        ),
+        edition,
+    );
+    // Headers render a level down, and get an id to link to.
+    const header = container.querySelector('h2');
+    expect(header?.textContent).toContain('Relevant standards');
+    expect(header?.id).toBe('header-0');
+    const table = container.querySelector('table');
+    expect(table).not.toBeNull();
+    expect(table?.querySelectorAll('tr')).toHaveLength(2);
+    expect(table?.querySelector('strong')?.textContent).toBe('practices');
+    expect(container.textContent).not.toContain('@');
+    expect(container.textContent).not.toContain(',1a');
+});
+
 test('renders unknown symbols as written', () => {
     const { container } = renderWithEdition(
         Parser.parseChapter(undefined, 'An @unknown symbol.'),

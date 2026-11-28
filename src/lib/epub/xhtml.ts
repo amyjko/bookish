@@ -34,6 +34,7 @@ import ListNode from '../models/chapter/ListNode';
 import ParagraphNode from '../models/chapter/ParagraphNode';
 import QuoteNode from '../models/chapter/QuoteNode';
 import RuleNode from '../models/chapter/RuleNode';
+import SymbolBlockNode from '../models/chapter/SymbolBlockNode';
 import TableNode from '../models/chapter/TableNode';
 import TextNode from '../models/chapter/TextNode';
 
@@ -162,6 +163,13 @@ function block_(node: Node, local: Local): string {
     if (node instanceof TableNode) return table(node, local);
 
     if (node instanceof RuleNode) return '<hr/>';
+
+    // Lines of symbols expand to the blocks their definitions make.
+    if (node instanceof SymbolBlockNode)
+        return node
+            .getBlocks()
+            .map((b) => block_(b, local))
+            .join('\n');
 
     // Editorial comments and parse errors are for authors, not readers.
     if (node instanceof CommentNode || node instanceof ErrorNode) return '';
