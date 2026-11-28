@@ -69,8 +69,17 @@ export async function openChapterEditor(
             { cause: error },
         );
     }
-    // Let the streamed chapter text and editor mount settle.
-    await page.waitForTimeout(1000);
+    // Wait for the streamed chapter text and the editor (or, for people who
+    // can't edit it, the read-only body) to mount, and for the save status
+    // to settle after the edition loads.
+    await expect(
+        page
+            .locator(
+                '.chapter-content .bookish-editor, .chapter-content .bookish-chapter-body',
+            )
+            .first(),
+    ).toBeVisible({ timeout: 20000 });
+    await expectSaved(page);
 }
 
 /**
