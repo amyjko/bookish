@@ -85,9 +85,10 @@ export default class ParagraphNode extends BlockNode {
     }
 
     toBookdown(): string {
-        return this.#level === 0
-            ? this.#format.toBookdown()
-            : `${'#'.repeat(this.#level)} ${this.#format.toBookdown()}`;
+        const content = this.#format.toBookdown();
+        if (this.#level > 0) return `${'#'.repeat(this.#level)} ${content}`;
+        // Escape characters that would make the parser read this paragraph as another kind of block.
+        return /^([#\-|,]|[0-9]+\.)/.test(content) ? `\\${content}` : content;
     }
 
     toHTML(): string {

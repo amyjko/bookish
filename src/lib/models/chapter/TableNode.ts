@@ -97,7 +97,7 @@ export default class TableNode extends BlockNode {
                 (row) =>
                     `<tr>${row
                         .map((cell) => `<td>${cell.toHTML()}</td>`)
-                        .join('')}`,
+                        .join('')}</tr>`,
             )
             .join(
                 '',

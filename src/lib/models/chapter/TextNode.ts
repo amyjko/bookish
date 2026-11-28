@@ -5,6 +5,7 @@ import Node from './Node';
 import AtomNode from './AtomNode';
 import BlocksNode from './BlocksNode';
 import type RootNode from './RootNode';
+import { LINE_BREAK } from './Symbols';
 
 export default class TextNode extends Node {
     readonly #text: string;
@@ -41,7 +42,9 @@ export default class TextNode extends Node {
     }
 
     toBookdown(): string {
-        // Escape all characters with special meaning inside content nodes: _*`<^{~\[@% and :'s with no space after
+        // Escape all characters with special meaning inside content nodes: _*`<^{~\[@↩, %'s that could start
+        // a comment (after a space, or at the start, in case the previous node ends with a space), and :'s that
+        // could start a label.
         return this.#text
             .replace(/\\/g, '\\\\') // This has to go first! Otherwise it breaks all of the others below.
             .replace(/_/g, '\\_')
@@ -51,10 +54,11 @@ export default class TextNode extends Node {
             .replace(/\^/g, '\\^')
             .replace(/{/g, '\\{')
             .replace(/~/g, '\\~')
-            .replace(/ %/g, ' \\%')
+            .replace(/(^|\s)%/g, '$1\\%')
             .replace(/\[/g, '\\[')
             .replace(/@/g, '\\@')
-            .replace(/(:)([a-z])/g, '\\:$2');
+            .replace(new RegExp(LINE_BREAK, 'g'), `\\${LINE_BREAK}`)
+            .replace(/(:)([a-z])/gi, '\\:$2');
     }
 
     toHTML() {

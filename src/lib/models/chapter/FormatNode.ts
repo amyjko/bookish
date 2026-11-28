@@ -82,7 +82,16 @@ export default class FormatNode extends Node {
     }
 
     toText(): string {
-        return this.#segments.map((segment) => segment.toText()).join(' ');
+        // Segments are parts of the same run of text, so they're joined directly
+        // ("un*believ*able" is one word). Atoms like footnotes are asides, so
+        // they're set apart with spaces, so their words don't merge with their neighbors.
+        return this.#segments
+            .map((segment) => {
+                if (!(segment instanceof AtomNode)) return segment.toText();
+                const text = segment.toText();
+                return text.length > 0 ? ` ${text} ` : '';
+            })
+            .join('');
     }
     toHTML(): string {
         const format = this.#format;
@@ -246,6 +255,8 @@ export default class FormatNode extends Node {
     }
 
     getSelectedText(range: CaretRange): string | undefined {
+        // Selections can be backwards; read them forwards.
+        range = this.sortRange(range);
         if (
             !(range.start.node instanceof TextNode) ||
             !(range.end.node instanceof TextNode)

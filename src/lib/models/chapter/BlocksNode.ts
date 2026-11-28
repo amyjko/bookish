@@ -1048,6 +1048,11 @@ export default abstract class BlocksNode extends BlockNode {
         const anchor = this.#blocks.find((b) => b.contains(caret.node));
         if (anchor === undefined) return;
 
+        // If the caret is in a paragraph, split the paragraph at the caret and put the blocks between the halves,
+        // merging the first paragraph inserted into the first half, and the second half into the last paragraph inserted.
+        if (anchor instanceof ParagraphNode)
+            return this.withBlocksInsertedInParagraph(anchor, caret, blocks);
+
         let lastInsert = anchor;
         let newBlocks: BlocksNode | undefined = this;
         while (blocks.length > 0) {
@@ -1110,6 +1115,55 @@ export default abstract class BlocksNode extends BlockNode {
         }
 
         return { root: newBlocks, range: { start: newCaret, end: newCaret } };
+    }
+
+    withBlocksInsertedInParagraph(
+        paragraph: ParagraphNode,
+        caret: Caret,
+        blocks: BlockNode[],
+    ): Edit {
+        const halves = paragraph.split(caret);
+        if (halves === undefined) return;
+        const [before, after] = halves;
+
+        // Merge the first block into the first half if it's a paragraph.
+        const remaining = blocks.slice();
+        const first = remaining[0];
+        const newBlocks: BlockNode[] = [
+            first instanceof ParagraphNode
+                ? before.withParagraphAppended(
+                      remaining.shift() as ParagraphNode,
+                  )
+                : before,
+            ...remaining,
+        ];
+
+        // Merge the second half into the last block if it's a paragraph, placing the caret between them.
+        const last = newBlocks[newBlocks.length - 1];
+        let newCaret: Caret | undefined;
+        if (last instanceof ParagraphNode) {
+            const lastCaret = last.getLastCaret();
+            if (lastCaret === undefined) return;
+            const index = caretToIndex(last, lastCaret);
+            if (index === undefined) return;
+            const merged = last.withParagraphAppended(after);
+            newBlocks[newBlocks.length - 1] = merged;
+            newCaret = indexToCaret(merged, index);
+        } else {
+            newBlocks.push(after);
+            newCaret = after.getFirstCaret();
+        }
+        if (newCaret === undefined) return;
+
+        // Replace the paragraph with the new blocks.
+        const index = this.#blocks.indexOf(paragraph);
+        if (index < 0) return;
+        const revised = this.#blocks.slice();
+        revised.splice(index, 1, ...newBlocks);
+        return {
+            root: this.create(revised),
+            range: { start: newCaret, end: newCaret },
+        };
     }
 
     toHTML() {
