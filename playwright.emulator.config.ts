@@ -13,6 +13,7 @@ export { EMULATOR_PORTS };
 
 export default defineConfig({
     testDir: 'e2e-emulator',
+    globalSetup: './e2e-emulator/global-setup.ts',
     // Tests sign in and edit seeded data; run serially for determinism.
     workers: 1,
     use: {
