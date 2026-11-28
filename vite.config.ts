@@ -63,6 +63,15 @@ export default defineConfig({
             include: ['src/lib/**', 'src/routes/**'],
             exclude: ['**/*.test.ts', 'src/tests/**'],
             reporter: ['text-summary', 'html', 'json-summary'],
+            // Unit coverage only (the emulator project covers CRUD, rules,
+            // and the reader's server load). Set just below what the suite
+            // reached in Nov 2026; raise them as coverage grows.
+            thresholds: {
+                statements: 55,
+                branches: 50,
+                functions: 50,
+                lines: 58,
+            },
         },
     },
 });
