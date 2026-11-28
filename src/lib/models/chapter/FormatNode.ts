@@ -82,19 +82,21 @@ export default class FormatNode extends Node {
     }
 
     toText(): string {
-        // Separate segments with spaces, except adjacent text, which the
-        // parser splits at escapes, so that a\_b is one word, not three.
+        // Segments are parts of the same run of text, so they're joined directly
+        // ("un*believ*able" is one word, and the parser splits text at escapes,
+        // so a\_b is too). Atoms like footnotes are asides, so they're set apart
+        // with spaces so their words don't merge with their neighbors; symbols
+        // stand for inline text, so they aren't.
         return this.#segments
-            .map(
-                (segment, index) =>
-                    (index > 0 &&
-                    !(
-                        segment instanceof TextNode &&
-                        this.#segments[index - 1] instanceof TextNode
-                    )
-                        ? ' '
-                        : '') + segment.toText(),
-            )
+            .map((segment) => {
+                if (
+                    !(segment instanceof AtomNode) ||
+                    segment.getType() === 'symbol'
+                )
+                    return segment.toText();
+                const text = segment.toText();
+                return text.length > 0 ? ` ${text} ` : '';
+            })
             .join('');
     }
     toHTML(): string {
@@ -172,9 +174,16 @@ export default class FormatNode extends Node {
     // Get all text or atom nodes in this format, except for any inside an atom node,
     // as this is used for navigation and editing, and they should be isolated from that.
     getTextAndAtomNodes(): (TextNode | AtomNode)[] {
-        return this.getNodes().filter(
-            (n) => n instanceof TextNode || n instanceof AtomNode,
-        ) as (TextNode | AtomNode)[];
+        const nodes: (TextNode | AtomNode)[] = [];
+        this.traverse((node, path) => {
+            if (
+                (node instanceof TextNode || node instanceof AtomNode) &&
+                // The path includes the node itself, so check its ancestors.
+                !path.slice(0, -1).some((n) => n instanceof AtomNode)
+            )
+                nodes.push(node);
+        });
+        return nodes;
     }
 
     getAdjacentTextOrAtom(
@@ -282,6 +291,8 @@ export default class FormatNode extends Node {
     }
 
     getSelectedText(range: CaretRange): string | undefined {
+        // Selections can be backwards; read them forwards.
+        range = this.sortRange(range);
         if (
             !(range.start.node instanceof TextNode) ||
             !(range.end.node instanceof TextNode)
@@ -984,20 +995,13 @@ export default class FormatNode extends Node {
         const newCaret =
             node instanceof AtomNode
                 ? node.getDefaultCaret()
-                : node instanceof FormatNode
-                  ? node.getLastCaret()
-                  : // Line break? Place the caret just after the line break, whether a text node or something else
-                    node instanceof LineBreakNode
-                    ? segmentAfter !== undefined &&
+                : node instanceof TextNode
+                  ? { node: node, index: node.getLength() }
+                  : // Otherwise, place the caret just after the inserted node, so typing continues outside it.
+                    segmentAfter !== undefined &&
                       segmentAfter instanceof TextNode
-                        ? { node: segmentAfter, index: 0 }
-                        : undefined
-                    : node instanceof MetadataNode
-                      ? {
-                            node: node.getText(),
-                            index: node.getText().getLength(),
-                        }
-                      : { node: node, index: node.getLength() };
+                    ? { node: segmentAfter, index: 0 }
+                    : undefined;
         if (newCaret === undefined) return;
         return { root: newFormat, range: { start: newCaret, end: newCaret } };
     }

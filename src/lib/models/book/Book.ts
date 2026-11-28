@@ -63,7 +63,7 @@ export default class Book {
         // The published state is always true if some edition's published flag isn't null.
         this.published = editions.some((edition) => edition.published !== null);
         // We always keep editions in ascending edition number for easy reference.
-        this.editions = editions.sort((a, b) => a.number - b.number);
+        this.editions = editions.toSorted((a, b) => a.number - b.number);
         this.domain = domain;
         this.uids = uids;
 

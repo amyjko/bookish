@@ -100,9 +100,19 @@ export default class ParagraphNode extends BlockNode {
     }
 
     toBookdown(): string {
-        return this.#level === 0
-            ? escapeBlockStart(this.#format.toBookdown())
-            : `${'#'.repeat(this.#level)} ${this.#format.toBookdown()}`;
+        if (this.#level > 0)
+            return `${'#'.repeat(this.#level)} ${this.#format.toBookdown()}`;
+        const bookdown = escapeBlockStart(this.#format.toBookdown());
+        // A line starting with % reads as a comment filling the line. If this
+        // paragraph only starts with a comment and goes on, start it with an
+        // escaped space instead, so the rest isn't read as part of the comment.
+        const content = this.#format
+            .getSegments()
+            .filter((s) => !(s instanceof TextNode && s.getText() === ''));
+        return /^\s*%/.test(bookdown) &&
+            !(content.length === 1 && content[0].getType() === 'comment')
+            ? `\\ ${bookdown.trimStart()}`
+            : bookdown;
     }
 
     toHTML(): string {

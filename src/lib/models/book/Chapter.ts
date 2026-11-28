@@ -391,10 +391,11 @@ export default class Chapter {
     }
 
     getWordCount(edition: Edition): number | undefined {
-        if (this._wordCount === undefined)
-            this._wordCount = this.getAST(edition)
-                ?.toText()
-                .split(/\s+/).length;
+        if (this._wordCount === undefined) {
+            const text = this.getAST(edition)?.toText();
+            if (text !== undefined)
+                this._wordCount = text.match(/\S+/g)?.length ?? 0;
+        }
         return this._wordCount;
     }
 
@@ -420,14 +421,17 @@ export default class Chapter {
             // Get all the text in the chapter.
             let text = ast.toText();
 
-            // Split by word boundaries.
-            const words = text.split(/\b/);
+            // Split into alternating words and non-words, keeping both, since we keep non-words for context.
+            // Apostrophes are part of words, so contractions stay whole; letters in any script count.
+            const words = text
+                .split(/([\p{L}\p{M}\p{N}_\u2019']+)/u)
+                .filter((token) => token !== '');
 
             // Index the words
             const index: Record<string, Array<Match>> = {};
             words.forEach((word, wordNumber) => {
                 // Skip non words. We keep them for search results.
-                if (!/[a-zA-Z\u2019]+/.test(word)) return;
+                if (!/\p{L}/u.test(word)) return;
 
                 word = word.toLowerCase();
 
@@ -447,17 +451,11 @@ export default class Chapter {
 
                     let match = {
                         left: words
-                            .slice(
-                                Math.max(0, wordNumber - 10),
-                                Math.max(0, wordNumber - 1) + 1,
-                            )
+                            .slice(Math.max(0, wordNumber - 10), wordNumber)
                             .join(''),
                         match: words[wordNumber],
                         right: words
-                            .slice(
-                                Math.min(words.length - 1, wordNumber + 1),
-                                Math.min(words.length - 1, wordNumber + 10) + 1,
-                            )
+                            .slice(wordNumber + 1, wordNumber + 11)
                             .join(''),
                     };
                     // Add the occurrence, but a lower case canonical version.

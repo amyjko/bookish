@@ -219,14 +219,12 @@ export default class Parser {
 
     // All the text until the next newline
     restOfLine(): string {
-        const nextNewline =
-            this.text.substring(this.index).indexOf('\n') + this.index;
-        if (nextNewline < 0) return this.text.substring(this.index);
-        else
-            return this.text.substring(
-                this.index,
-                Math.max(this.index, nextNewline),
-            );
+        // Careful: on the last line there's no newline, and indexOf's -1
+        // mustn't be offset by the index, or this would return nothing.
+        const nextNewline = this.text.indexOf('\n', this.index);
+        return nextNewline < 0
+            ? this.text.substring(this.index)
+            : this.text.substring(this.index, nextNewline);
     }
 
     // True if the given string is occurs next in the text.
