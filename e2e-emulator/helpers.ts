@@ -30,7 +30,10 @@ export function expectNoCycles(errors: string[]) {
  */
 export async function signIn(page: Page, email: string) {
     // Accept the "confirm your email" prompt if localStorage was lost.
-    page.on('dialog', (dialog) => dialog.accept(email));
+    // (Only that prompt: tests handle other dialogs, like leave-page checks.)
+    page.on('dialog', (dialog) => {
+        if (dialog.type() === 'prompt') void dialog.accept(email);
+    });
 
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
     await page.locator('input[type=email]').fill(email);

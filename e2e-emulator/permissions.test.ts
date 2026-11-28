@@ -170,4 +170,24 @@ test('text typed as access is revoked stays on screen, ready to copy', async ({
     await expect
         .poll(() => page.evaluate(() => navigator.clipboard.readText()))
         .toContain('Typed as access ends.');
+
+    // Leaving the page asks first...
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+        dialogs.push(dialog.type());
+        void dialog.dismiss();
+    });
+    await page.goto('/write').catch(() => undefined);
+    expect(dialogs).toEqual(['beforeunload']);
+    await expect(editor).toContainText('Typed as access ends.');
+
+    // ...but discarding doesn't ask again, and shows what was stored.
+    await notice
+        .getByRole('button', { name: 'discard unsaved changes and reload' })
+        .click();
+    await expect(page.getByText('The chapter editor’s chapter.')).toBeVisible({
+        timeout: 20000,
+    });
+    await expect(page.getByText('Typed as access ends.')).toHaveCount(0);
+    expect(dialogs).toEqual(['beforeunload']);
 });

@@ -62,9 +62,17 @@
 
     // While saves are failing, the edits exist only in this page: ask before
     // it closes.
+    // Set when the author chooses to discard what couldn't be saved, so the
+    // reload that follows doesn't ask them to confirm it again.
+    let discarding = false;
+    function discardAndReload() {
+        discarding = true;
+        location.reload();
+    }
     $effect(() => {
         if ($status !== BookSaveStatus.Error) return;
         const warn = (event: BeforeUnloadEvent) => {
+            if (discarding) return;
             event.preventDefault();
             event.returnValue = '';
         };
@@ -382,7 +390,7 @@
         {#if page.route.id !== null && !page.route.id.startsWith('/[bookid]/[[editionid=edition]]')}
             <Header print={page.route.id.endsWith('/print')} />
         {/if}
-        <UnsavedNotice />
+        <UnsavedNotice reload={discardAndReload} />
         {@render children?.()}
         <Footer />
     </Auth>
