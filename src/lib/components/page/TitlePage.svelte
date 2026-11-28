@@ -72,4 +72,13 @@
             var(--app-font, 'Outfit', sans-serif)
         );
     }
+
+    /* Links look like links in a book, and in the app outside one. */
+    .title-page .actions :global(a) {
+        color: var(--bookish-link-color, var(--app-interactive-color, #1b499c));
+        text-decoration: none;
+    }
+    .title-page .actions :global(a:hover) {
+        text-decoration: underline;
+    }
 </style>

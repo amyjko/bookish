@@ -82,10 +82,11 @@
         max-width: 50em;
         margin: var(--app-chrome-padding) auto;
         padding: var(--app-chrome-padding);
-        /* An app-chrome panel, like the editor's validation messages: red is
-           kept for the words that say what went wrong. */
-        border-radius: var(--app-chrome-roundedness);
-        background: var(--app-chrome-background);
+        padding-left: calc(2 * var(--app-chrome-padding));
+        /* The app's Instructions pattern (a rule down the left side), with
+           the rule in the error color as the notice's one red accent. */
+        border-left: var(--app-chrome-border-size) solid var(--app-error-color);
+        background: var(--app-background-color);
         color: var(--app-font-color);
         font-family: var(--app-font);
         font-size: var(--app-chrome-font-size);
@@ -97,7 +98,7 @@
         margin: 0;
     }
     strong {
-        color: var(--app-error-color);
+        font-weight: 700;
     }
     .actions {
         display: flex;
