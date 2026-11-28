@@ -221,25 +221,23 @@
 
     function scheduleSave() {
         if ($edition === undefined) return;
-        // If this is the latest edition, update the book's metadata to reflect the changes.
+        // If this is the latest edition, keep the book's copy of its metadata
+        // in sync. Compare with the book itself rather than the last saved
+        // edition, which doesn't exist until the first save completes, so an
+        // edit made right after opening a book would never reach the book.
+        const cover = $edition.getImage('cover') ?? null;
         if (
             $book &&
             $edition.isLatestEdition($book) &&
-            previousSavedEdition &&
-            previousSavedEdition.getEditionRef()?.id ===
-                $edition.getEditionRef()?.id &&
-            (previousSavedEdition.getTitle() !== $edition.getTitle() ||
-                previousSavedEdition.getImage('cover') !==
-                    $edition.getImage('cover') ||
-                previousSavedEdition.getAuthors().join() !==
-                    $edition.getAuthors().join() ||
-                previousSavedEdition.getDescription() !==
-                    $edition.getDescription())
+            ($book.title !== $edition.getTitle() ||
+                ($book.cover ?? null) !== cover ||
+                $book.authors.join() !== $edition.getAuthors().join() ||
+                $book.description !== $edition.getDescription())
         ) {
             book.set(
                 $book
                     .withTitle($edition.getTitle())
-                    .withCover($edition.getImage('cover') ?? null)
+                    .withCover(cover)
                     .withAuthors($edition.getAuthors())
                     .withDescription($edition.getDescription()),
             );

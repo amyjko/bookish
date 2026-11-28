@@ -4,7 +4,7 @@
     import Table from '../app/Table.svelte';
     import ConfirmButton from '../editor/ConfirmButton.svelte';
     import TextEditor from '../editor/TextEditor.svelte';
-    import { getEdition, isEditionEditable } from './Contexts';
+    import { getEdition, canEditReferences } from './Contexts';
     import Link from '../Link.svelte';
     import Note from '../editor/Note.svelte';
 
@@ -15,7 +15,7 @@
 
     let { reference, edit = false }: Props = $props();
 
-    let editable = isEditionEditable();
+    let editable = canEditReferences();
     let edition = getEdition();
 
     let editing = $state(false);

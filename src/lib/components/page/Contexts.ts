@@ -106,10 +106,14 @@ export function isEditionEditable(): boolean {
         book !== undefined &&
         auth !== undefined &&
         auth.user !== null &&
-        (edition.isEditor(auth.user.uid) ||
-            book.isEditor(auth.user.uid) ||
-            edition.isChapterEditor(auth.user.uid))
+        (edition.isEditor(auth.user.uid) || book.isEditor(auth.user.uid))
     );
+}
+
+/** References are shared by every chapter, so chapter editors may edit them
+ *  too, along with edition and book editors. */
+export function canEditReferences(): boolean {
+    return isEditionEditable() || isEditionPartiallyEditable();
 }
 
 export function isEditionPartiallyEditable(): boolean {

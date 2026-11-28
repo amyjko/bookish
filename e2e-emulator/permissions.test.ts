@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+import {
+    createAccount,
+    openChapterEditor,
+    seedBook,
+    signIn,
+    uidFor,
+    unique,
+} from './helpers';
+
+// What people without full access to a book see: strangers, readers of a
+// draft, and chapter editors. Rules enforce access in the database
+// (src/tests/rules.emu.test.ts); these check the pages handle it.
+
+async function arrange() {
+    const owner = `perm-owner-${unique()}@example.com`;
+    const chapterEditor = `perm-chapter-${unique()}@example.com`;
+    const stranger = `perm-stranger-${unique()}@example.com`;
+    for (const email of [owner, chapterEditor, stranger])
+        await createAccount(email);
+    const ownerUID = await uidFor(owner);
+    const chapterUID = await uidFor(chapterEditor);
+    const bookID = `perm${unique()}`;
+    await seedBook(ownerUID, bookID, {
+        title: 'Private Draft',
+        chapters: [
+            {
+                id: 'mine',
+                title: 'Mine',
+                text: 'The chapter editor’s chapter.',
+                uids: [ownerUID, chapterUID],
+            },
+            {
+                id: 'theirs',
+                title: 'Theirs',
+                text: 'Secret owner text.',
+                uids: [ownerUID],
+            },
+        ],
+    });
+    return { owner, chapterEditor, stranger, bookID };
+}
+
+test('strangers can’t open a draft in the editor', async ({ page }) => {
+    const { stranger, bookID } = await arrange();
+    await signIn(page, stranger);
+    await page.goto(`/write/${bookID}`);
+    await expect(page.getByText('Unable to load book')).toBeVisible({
+        timeout: 20000,
+    });
+    await expect(page.getByText('Secret owner text.')).toHaveCount(0);
+});
+
+test('readers see a draft as coming soon, without its text', async ({
+    page,
+}) => {
+    const { bookID } = await arrange();
+    const response = await page.goto(`/${bookID}`);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByText('Coming soon.')).toBeVisible();
+    const html = await page.content();
+    expect(html).not.toContain('Secret owner text.');
+    expect(html).not.toContain('The chapter editor’s chapter.');
+});
+
+test('chapter editors can edit only their own chapters', async ({ page }) => {
+    const { chapterEditor, bookID } = await arrange();
+    await signIn(page, chapterEditor);
+
+    await openChapterEditor(page, bookID, 'mine');
+    await expect(
+        page
+            .getByRole('textbox')
+            .filter({ hasText: 'The chapter editor’s chapter.' }),
+    ).toHaveCount(1);
+
+    await openChapterEditor(page, bookID, 'theirs');
+    await expect(page.getByText('Secret owner text.')).toBeVisible();
+    await expect(
+        page.getByRole('textbox').filter({ hasText: 'Secret owner text.' }),
+    ).toHaveCount(0);
+});
+
+test('signing out returns to the login page and ends editing', async ({
+    page,
+}) => {
+    const { owner, bookID } = await arrange();
+    await signIn(page, owner);
+    await page.goto('/email');
+    await page.getByRole('button', { name: 'logout of your account' }).click();
+    // Signed out once the header offers to log in again.
+    await expect(
+        page.getByRole('link', { name: 'Login', exact: true }),
+    ).toBeVisible({ timeout: 10000 });
+    await page.goto(`/write/${bookID}`);
+    await expect(page.getByText('Secret owner text.')).toHaveCount(0);
+    await page.goto('/write');
+    await expect(page.getByText('Login to write.')).toBeVisible({
+        timeout: 20000,
+    });
+});
