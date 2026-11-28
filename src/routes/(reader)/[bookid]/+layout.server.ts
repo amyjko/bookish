@@ -69,30 +69,57 @@ export async function load({ params }) {
         error(404, `Couldn't find edition ${editionName} for this book.`);
     }
 
+    // Send readers only what's public: no record of who can edit the book,
+    // and no text of an edition that isn't published. firebase-admin
+    // bypasses security rules, so this is what keeps drafts private.
+    const published = editionJSON.published !== null;
+    const book = publicBook(bookJSON);
+
     // Convert all document references to paths for serialization.
     // This breaks the type on the client side, but since we're
     // only using this to read books, not write them, it shouldn't
     // break anything.
-    const book = bookJSON as unknown as any;
-    for (const edition of book.editions) edition.ref = { id: edition.ref.id };
     const edition = editionJSON as unknown as any;
     edition.bookRef = { id: edition.bookRef.id };
-    for (const chap of edition.chapters)
+    for (const chap of edition.chapters) {
         if (chap.ref) chap.ref = { id: chap.ref.id };
+        chap.uids = [];
+    }
+    edition.uids = [];
+    edition.chapteruids = [];
+    edition.active = {};
 
     console.log(`Succeeded! Returning book.`);
 
     // Yay, success! We resolved a book. Return it's JSON.
     return {
-        chapters: getChapters(bookID, editionID),
+        chapters: published
+            ? getChapters(bookID, editionID)
+            : Promise.resolve({}),
         meta: {
             bookID,
             editionID,
             book,
-            edition: editionJSON.published ? edition : null,
+            edition: published ? edition : null,
             message: 'Found the book!',
         },
     };
+}
+
+/** The parts of a book's record that readers may see: everything but who
+ *  can edit it, which is emptied rather than removed to keep its shape. */
+function publicBook(bookJSON: BookSpecification) {
+    return {
+        ...bookJSON,
+        uids: [],
+        readuids: [],
+        editions: bookJSON.editions.map((info) => ({
+            ...info,
+            ref: { id: info.ref.id },
+            editionuids: [],
+            chapteruids: [],
+        })),
+    } as unknown as BookSpecification;
 }
 
 async function getBookByName(bookName: string): Promise<BookMatch> {
