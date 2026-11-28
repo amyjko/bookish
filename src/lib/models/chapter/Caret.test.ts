@@ -135,3 +135,22 @@ describe('range conversions', () => {
         ).toBeUndefined();
     });
 });
+
+describe('paragraph boundaries', () => {
+    test('the end of one paragraph and the start of the next have different indexes', () => {
+        const two = Parser.parseChapter(undefined, 'one\n\ntwo');
+        const [one, second] = two.getTextNodes();
+        expect(caretToIndex(two, { node: one, index: 3 })).toBe(3);
+        expect(caretToIndex(two, { node: second, index: 0 })).toBe(4);
+        expect(indexToCaret(two, 4)).toEqual({ node: second, index: 0 });
+    });
+
+    test('footnote text is counted once, inside its paragraph', () => {
+        const chapter = Parser.parseChapter(undefined, 'a{bc}d\n\ne');
+        const e = chapter.getTextNodes().find((t) => t.getText() === 'e');
+        expect(e).toBeDefined();
+        if (e === undefined) return;
+        // a (1), footnote text (2), the footnote atom (1), d (1), then one for the paragraph boundary.
+        expect(caretToIndex(chapter, { node: e, index: 0 })).toBe(6);
+    });
+});

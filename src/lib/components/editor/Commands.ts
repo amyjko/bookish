@@ -401,11 +401,11 @@ const commands: Command[] = [
                 context.end.node instanceof AtomNode ||
                 context.end.node instanceof EmbedNode
             ) {
-                const nextCaret = context.root.getAdjacentCaret(
-                    context.end,
-                    false,
-                );
                 const sortedRange = context.root.sortRange(context.range);
+                // With a selection, collapse it to its start, as other editors do.
+                const nextCaret = context.isSelection
+                    ? undefined
+                    : context.root.getAdjacentCaret(context.end, false);
                 return {
                     root: context.root,
                     range:
@@ -569,11 +569,11 @@ const commands: Command[] = [
                 context.end.node instanceof AtomNode ||
                 context.end.node instanceof EmbedNode
             ) {
-                const nextCaret = context.root.getAdjacentCaret(
-                    context.end,
-                    true,
-                );
                 const sortedRange = context.root.sortRange(context.range);
+                // With a selection, collapse it to its end, as other editors do.
+                const nextCaret = context.isSelection
+                    ? undefined
+                    : context.root.getAdjacentCaret(context.end, true);
                 // If there is no next caret, move the caret to the largest of the current start and end.
                 return {
                     root: context.root,
@@ -817,8 +817,8 @@ const commands: Command[] = [
         },
     },
     {
-        icon: 'select ↓ line',
-        description: 'move up down line',
+        icon: '↓ line',
+        description: 'move down one line',
         category: 'navigation',
         mutates: false,
         control: false,
@@ -855,7 +855,7 @@ const commands: Command[] = [
         icon: 'delete ←',
         description: 'delete previous character',
         category: 'text',
-        mutates: false,
+        mutates: true,
         control: false,
         alt: false,
         shift: false,
@@ -1531,7 +1531,7 @@ const commands: Command[] = [
     },
     {
         icon: Header4Icon,
-        description: 'format as 4rd level header',
+        description: 'format as 4th level header',
         category: 'level',
         mutates: true,
         control: true,
@@ -1923,51 +1923,43 @@ const commands: Command[] = [
         handler: (context) => {
             if (context.root === undefined) return undefined;
 
-            // See if there's something on the clipboard.
-            if (navigator.clipboard) {
-                navigator.clipboard.read().then((items: ClipboardItems) => {
-                    // If there's nothing, paste whatever is on the editor clipboard, if there is something.
-                    if (items.length === 0 && context.clipboard !== undefined)
-                        context.handlePaste(context, context.clipboard, true);
-                    else {
-                        // See if there's data we can handle. Just look at the first.
-                        const item = items[0];
-                        // If there's something, try pasting that.
-                        if (item) {
-                            async function gatherClipboard() {
-                                // Eventually we should add HTML support.
-                                const contents: PasteContent = {
-                                    plain: undefined,
-                                };
-                                try {
-                                    {
-                                        const blob =
-                                            await item.getType('text/plain');
-                                        const text = await blob.text();
-                                        contents.plain = text;
-                                    }
-                                    return context.handlePaste(
-                                        context,
-                                        contents,
-                                        true,
-                                    );
-                                } catch (err) {}
-                            }
-                            gatherClipboard();
-                        }
-                        // Otherwise, try pasting what's on the app clipboard.
-                        else if (context.clipboard !== undefined)
-                            return context.handlePaste(
-                                context,
-                                context.clipboard,
-                                false,
-                            );
-                    }
-                });
-            }
+            // Paste what was copied in the editor, if anything.
+            const pasteEditorClipboard = () => {
+                if (context.clipboard !== undefined)
+                    context.handlePaste(context, context.clipboard, true);
+            };
 
-            // Return the current caret to avoid unhandled command feedback.
-            return { root: context.root, range: context.range };
+            // See if there's something on the system clipboard.
+            if (navigator.clipboard?.read) {
+                navigator.clipboard
+                    .read()
+                    .then(async (items: ClipboardItems) => {
+                        // Eventually we should add HTML support. Just look at the first item.
+                        const item = items[0];
+                        if (
+                            item === undefined ||
+                            !item.types.includes('text/plain')
+                        )
+                            return pasteEditorClipboard();
+                        const text = await (
+                            await item.getType('text/plain')
+                        ).text();
+                        // If the system clipboard has what was copied in the editor, paste that instead, to keep its formatting.
+                        if (
+                            context.clipboard !== undefined &&
+                            context.clipboard.toText() === text
+                        )
+                            pasteEditorClipboard();
+                        else
+                            context.handlePaste(context, { plain: text }, true);
+                    })
+                    // If we can't read the system clipboard (say, permission was denied), fall back to the editor's.
+                    .catch(pasteEditorClipboard);
+            } else pasteEditorClipboard();
+
+            // Report that we handled it, to avoid unhandled command feedback. The paste itself saves its edit,
+            // so we return no edit here; returning the current root would overwrite a paste that already happened.
+            return true;
         },
     },
     // Windows grave
@@ -1999,7 +1991,7 @@ const commands: Command[] = [
     ),
     // Mac apostrophe
     createAccentCommand(
-        '`',
+        "'",
         'KeyE',
         false,
         true,
@@ -2049,7 +2041,7 @@ const commands: Command[] = [
         true,
         false,
         true,
-        'insert a tilde accent',
+        'insert an umlaut accent',
     ),
     // Mac umlaut
     createAccentCommand(
@@ -2058,7 +2050,7 @@ const commands: Command[] = [
         false,
         true,
         false,
-        'insert a grave accent',
+        'insert an umlaut accent',
     ),
     {
         icon: 'insert symbol',

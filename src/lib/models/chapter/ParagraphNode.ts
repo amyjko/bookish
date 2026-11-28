@@ -87,8 +87,11 @@ export default class ParagraphNode extends BlockNode {
     toBookdown(): string {
         const content = this.#format.toBookdown();
         if (this.#level > 0) return `${'#'.repeat(this.#level)} ${content}`;
-        // Escape characters that would make the parser read this paragraph as another kind of block.
-        return /^([#\-|,]|[0-9]+\.)/.test(content) ? `\\${content}` : content;
+        // Escape characters that would make the parser read this paragraph as another kind of block,
+        // including a comment at the start, which would otherwise read as a comment line.
+        return /^([#\-|,]|[0-9]+\.|\s+%)/.test(content)
+            ? `\\${content}`
+            : content;
     }
 
     toHTML(): string {

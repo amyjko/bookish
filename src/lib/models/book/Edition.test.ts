@@ -115,7 +115,7 @@ describe('parseReference', () => {
     test('parses a string as formatted text', () => {
         const ref = Edition.parseReference('x', 'Some _text_', edition);
         expect(ref).toBeInstanceOf(FormatNode);
-        expect(ref.toBookdown()).toBe('Some _text_');
+        expect((ref as FormatNode).toBookdown()).toBe('Some _text_');
     });
 
     test('parses a complete APA list', () => {

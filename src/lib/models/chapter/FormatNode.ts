@@ -145,9 +145,16 @@ export default class FormatNode extends Node {
     // Get all text or atom nodes in this format, except for any inside an atom node,
     // as this is used for navigation and editing, and they should be isolated from that.
     getTextAndAtomNodes(): (TextNode | AtomNode)[] {
-        return this.getNodes().filter(
-            (n) => n instanceof TextNode || n instanceof AtomNode,
-        ) as (TextNode | AtomNode)[];
+        const nodes: (TextNode | AtomNode)[] = [];
+        this.traverse((node, path) => {
+            if (
+                (node instanceof TextNode || node instanceof AtomNode) &&
+                // The path includes the node itself, so check its ancestors.
+                !path.slice(0, -1).some((n) => n instanceof AtomNode)
+            )
+                nodes.push(node);
+        });
+        return nodes;
     }
 
     getAdjacentTextOrAtom(
@@ -959,20 +966,13 @@ export default class FormatNode extends Node {
         const newCaret =
             node instanceof AtomNode
                 ? node.getDefaultCaret()
-                : node instanceof FormatNode
-                  ? node.getLastCaret()
-                  : // Line break? Place the caret just after the line break, whether a text node or something else
-                    node instanceof LineBreakNode
-                    ? segmentAfter !== undefined &&
+                : node instanceof TextNode
+                  ? { node: node, index: node.getLength() }
+                  : // Otherwise, place the caret just after the inserted node, so typing continues outside it.
+                    segmentAfter !== undefined &&
                       segmentAfter instanceof TextNode
-                        ? { node: segmentAfter, index: 0 }
-                        : undefined
-                    : node instanceof MetadataNode
-                      ? {
-                            node: node.getText(),
-                            index: node.getText().getLength(),
-                        }
-                      : { node: node, index: node.getLength() };
+                    ? { node: segmentAfter, index: 0 }
+                    : undefined;
         if (newCaret === undefined) return;
         return { root: newFormat, range: { start: newCaret, end: newCaret } };
     }

@@ -204,15 +204,20 @@ export default abstract class BlocksNode extends BlockNode {
             return adjacentFormat.getLastCaret();
         }
 
-        const format = caret.node.getFarthestParentMatching(
-            this,
-            (n) => n instanceof FormatNode,
-        ) as FormatNode;
+        // Find the format the caret is in. Carets in atoms (like footnotes) stay in the atom's format.
+        const format =
+            caret.node instanceof TextNode || caret.node instanceof AtomNode
+                ? caret.node.getFormatRoot(this)
+                : undefined;
         if (format === undefined) return;
 
         // Find the format that contains the caret and return the adjacent caret if there is one.
         const adjacentCaretInFormat = format.getAdjacentCaret(caret, next);
         if (adjacentCaretInFormat !== undefined) return adjacentCaretInFormat;
+
+        // If we're at the edge of an atom's format, select the atom.
+        const parent = format.getParent(this);
+        if (parent instanceof AtomNode) return { node: parent, index: 0 };
 
         // If there's no adjacent caret in the root format, find the adjacent format or code.
         const formats = this.getNodes().filter((n) => {
@@ -732,12 +737,10 @@ export default abstract class BlocksNode extends BlockNode {
         // For each list in the range, convert all items in range to paragraphs.
         for (let i = 0; i < listRootsInRange.length; i++) {
             const list = listRootsInRange[i];
+            // Each item becomes a paragraph; formats inside items stay inside them.
             const paragraphs = list
-                .getNodes()
-                .filter((n) => n instanceof FormatNode)
-                .map(
-                    (f) => new ParagraphNode(0, f as FormatNode),
-                ) as ParagraphNode[];
+                .getFormats()
+                .map((f) => new ParagraphNode(0, f));
             // Insert in reverse order to keep them in order, since the list is our anchor.
             for (let j = paragraphs.length - 1; j >= 0; j--) {
                 const paragraph = paragraphs[j];
