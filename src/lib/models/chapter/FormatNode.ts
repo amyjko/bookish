@@ -82,7 +82,20 @@ export default class FormatNode extends Node {
     }
 
     toText(): string {
-        return this.#segments.map((segment) => segment.toText()).join(' ');
+        // Separate segments with spaces, except adjacent text, which the
+        // parser splits at escapes, so that a\_b is one word, not three.
+        return this.#segments
+            .map(
+                (segment, index) =>
+                    (index > 0 &&
+                    !(
+                        segment instanceof TextNode &&
+                        this.#segments[index - 1] instanceof TextNode
+                    )
+                        ? ' '
+                        : '') + segment.toText(),
+            )
+            .join('');
     }
     toHTML(): string {
         const format = this.#format;
@@ -94,14 +107,37 @@ export default class FormatNode extends Node {
         else return segments;
     }
 
-    toBookdown(): string {
+    /**
+     * @param awaiting The delimiter that ends the content this format is in,
+     * such as the } of a footnote, which its text has to escape.
+     */
+    toBookdown(awaiting?: string): string {
+        let bookdown = '';
+        // Escape adjacent text nodes together, since whether a character needs
+        // escaping can depend on its neighbors (a % after a space, a : before
+        // a letter), and the parser splits text at every escape.
+        let text: string | undefined = undefined;
+        for (const segment of this.#segments) {
+            if (segment instanceof TextNode) {
+                text = (text ?? '') + segment.getText();
+                continue;
+            }
+            if (text !== undefined) {
+                bookdown += TextNode.escape(text, awaiting);
+                text = undefined;
+            }
+            bookdown +=
+                segment instanceof AtomNode
+                    ? segment.toBookdown(this)
+                    : segment instanceof FormatNode
+                      ? segment.toBookdown(awaiting)
+                      : segment.toBookdown();
+        }
+        if (text !== undefined) bookdown += TextNode.escape(text, awaiting);
+
         return (
             (this.#format === 'v' ? '^v' : this.#format) +
-            this.#segments
-                .map((s) =>
-                    s instanceof AtomNode ? s.toBookdown(this) : s.toBookdown(),
-                )
-                .join('') +
+            bookdown +
             (this.#format === 'v' ? '^' : this.#format)
         );
     }

@@ -23,10 +23,17 @@ import type Position from './Position';
 import type BlockNode from './BlockNode';
 import type Bookkeeping from './Bookkeeping';
 import LineBreakNode from './LineBreakNode';
+import SymbolNode from './SymbolNode';
 import { LINE_BREAK } from './Symbols';
 
 const numberedRE = /^[0-9]+\.+/;
 const bulletRE = /^\*+\s+/;
+/** A rule is a line of nothing but dashes. */
+const ruleRE = /^-+[ \t]*(\n|$)/;
+/** A symbol declaration at the top of a chapter: @name: definition */
+const declarationRE = /^@[a-zA-Z0-9]+[ \t]*:/;
+/** The characters a symbol's name can be made of. */
+const symbolNameRE = /[a-zA-Z0-9]/;
 
 // TODO This grammar is slightly out of date.
 // A simple recursive descent parser for this grammar.
@@ -63,8 +70,17 @@ export default class Parser {
     openedDoubleQuote: boolean;
     // We pass this to all parsing functions to gather information strewn about the document.
     metadata: Bookkeeping;
+    /** Symbols declared by an enclosing chapter, when parsing a definition. */
+    readonly inherited: Record<string, string>;
+    /** Symbols whose definitions are being parsed, to stop cycles. */
+    readonly resolving: ReadonlySet<string>;
 
-    constructor(book: Edition | undefined, text: string) {
+    constructor(
+        book: Edition | undefined,
+        text: string,
+        symbols: Record<string, string> = {},
+        resolving: ReadonlySet<string> = new Set(),
+    ) {
         if (typeof text !== 'string')
             throw 'Parser expected a string but received ' + typeof text;
 
@@ -75,44 +91,37 @@ export default class Parser {
         this.metadata = {
             symbols: {},
         };
-    }
-
-    static preprocessSymbols(book: Edition, text: string) {
-        // Replace any remaining symbols with any definitions given.
-        if (book && book.getSymbols()) {
-            for (const [symbol, definition] of Object.entries(
-                book.getSymbols(),
-            )) {
-                // Don't replace escaped at symbols. Otherwise, be liberal in replacing any matching symbol that starts with the symbol
-                // name and ends with a word boundary.
-                text = text.replace(
-                    new RegExp('([^\\\\])@' + symbol + '\\b', 'g'),
-                    '$1' + definition,
-                );
-            }
-        }
-        return text;
+        this.inherited = symbols;
+        this.resolving = resolving;
     }
 
     static parseChapter(book: Edition | undefined, text: string) {
-        return new Parser(
-            book,
-            book === undefined ? text : Parser.preprocessSymbols(book, text),
-        ).parseChapter();
+        return new Parser(book, text).parseChapter();
     }
 
-    static parseFormat(book: Edition | undefined, text: string) {
-        return new Parser(
-            book,
-            book === undefined ? text : Parser.preprocessSymbols(book, text),
-        ).parseFormat();
+    /**
+     * Parse inline content. Symbols resolve against the given chapter symbols,
+     * then the edition's.
+     */
+    static parseFormat(
+        book: Edition | undefined,
+        text: string,
+        symbols: Record<string, string> = {},
+    ) {
+        return new Parser(book, text, symbols).parseFormat();
     }
 
     static parseEmbed(book: Edition | undefined, text: string) {
-        return new Parser(
-            book,
-            book === undefined ? text : Parser.preprocessSymbols(book, text),
-        ).parseEmbed();
+        return new Parser(book, text).parseEmbed();
+    }
+
+    /** The symbols in scope; chapter declarations shadow the edition's. */
+    getSymbols(): Record<string, string> {
+        return {
+            ...(this.book?.getSymbols() ?? {}),
+            ...this.inherited,
+            ...this.metadata.symbols,
+        };
     }
 
     // Get the next character, if there is one, null otherwise.
@@ -245,7 +254,7 @@ export default class Parser {
             next === '^' ||
             next === '<' ||
             next === '{' ||
-            (this.charBeforeNext() === ' ' && next === '%') ||
+            (next === '%' && this.nextIsCommentStart()) ||
             next === '[' ||
             next === '\\'
         );
@@ -255,6 +264,12 @@ export default class Parser {
     nextMatches(regex: RegExp): boolean {
         if (!this.more()) return false;
         return regex.test(this.rest());
+    }
+
+    // Inline comments start with a % after a space, or at the start of a line.
+    nextIsCommentStart(): boolean {
+        const before = this.charBeforeNext();
+        return before === ' ' || before === '\n' || before === null;
     }
 
     // Returns true if all of the text between the current character and the next newline is whitespace.
@@ -289,26 +304,10 @@ export default class Parser {
     parseChapter(): ChapterNode {
         let blocks: BlockNode[] = [];
 
-        // Read any symbols declared for this chapter.
+        // Read any symbols declared for this chapter. Uses of them are parsed
+        // into symbol nodes, which keep the name, so that saving the chapter
+        // doesn't replace them with their definitions.
         this.parseSymbols();
-
-        // Get the remaining text.
-        let declarations = this.text.substring(0, this.index);
-        let rest = this.rest();
-
-        // First, replace any occurrences of the symbol with the symbol's text.
-        for (const [symbol, text] of Object.entries(this.metadata.symbols)) {
-            rest = rest.replace(
-                new RegExp('([^\\\\])@' + symbol + '\\b', 'g'),
-                '$1' + text,
-            );
-        }
-
-        // Replace all of the remaining symbols using book symbol definitions.
-        if (this.book) rest = Parser.preprocessSymbols(this.book, rest);
-
-        // Replace the text with the pre-processed text.
-        this.text = declarations + rest;
 
         // While there's more text, parse a line.
         let trailingNewlines = 0;
@@ -335,40 +334,18 @@ export default class Parser {
         // Read whitespace before the symbols
         this.readWhitespace();
 
-        // Keep reading symbols
-        while (this.nextIs('@')) {
+        // Keep reading symbols. Anything else starting with an @, such as a
+        // paragraph starting with a symbol, is left for the blocks to parse.
+        while (this.nextMatches(declarationRE)) {
             // Read the @
             this.read();
 
             // Read the name.
-            let name = this.readUntilNewlineOr(':');
+            let name = '';
+            while (symbolNameRE.test(this.peek() ?? '')) name += this.read();
 
-            // Names need to be letter and numbers only.
-            if (!/^[a-zA-Z0-9]+$/.test(name)) {
-                new ErrorNode(
-                    this.readUntilNewLine(),
-                    name.trim() === ''
-                        ? 'Did you mean to declare a symbol? Use an @ symbol, then a name of only numbers and letters, then a colon, then whatever content you want it to represent.'
-                        : "'" +
-                              name +
-                              "' isn't a valid name for a symbol; letters and numbers only",
-                );
-                return;
-            }
-
-            // Read any whitespace until the colon.
+            // Read any whitespace until the colon, then the colon.
             this.readWhitespace();
-
-            // Name declarations need to be terminated with a colon before the block starts.
-            if (!this.nextIs(':')) {
-                new ErrorNode(
-                    this.readUntilNewLine(),
-                    "Symbol names are to be followed by a ':'",
-                );
-                return;
-            }
-
-            // Read the colon
             this.read();
 
             // Read any whitespace after the colon.
@@ -391,15 +368,12 @@ export default class Parser {
     }
 
     parseBlock(): BlockNode {
-        // Read comment lines
-        while (this.nextIs('%')) {
-            this.readUntilNewLine();
-        }
-
+        // Parse a comment line
+        if (this.nextIs('%')) return this.parseBlockComment();
         // Parse and return a header if it starts with a hash
-        if (this.nextIs('#')) return this.parseHeader();
-        // Parse and return a horizontal rule if it starts with a dash
-        else if (this.nextIs('-')) return this.parseRule();
+        else if (this.nextIs('#')) return this.parseHeader();
+        // Parse and return a horizontal rule if the line is only dashes
+        else if (this.nextMatches(ruleRE)) return this.parseRule();
         // Parse and return an embed if it starts with a bar
         else if (this.nextIs('|')) return this.parseEmbed();
         // Parse and return a bulleted or numbered list
@@ -416,6 +390,45 @@ export default class Parser {
         else if (this.nextIs(',')) return this.parseTable();
         // Parse the text as paragraph;
         else return this.parseParagraph();
+    }
+
+    /**
+     * A line starting with % is a comment, to the end of the line. It becomes a
+     * paragraph holding only a comment, which readers don't see, so it survives
+     * being saved. The comment is written back with a closing %, which is
+     * dropped again here, so that the line doesn't grow on every save.
+     */
+    parseBlockComment(): ParagraphNode {
+        // Read the %
+        this.read();
+
+        // Find the end of the comment: the end of the line, or a closing %
+        // at the end of the line that isn't escaped.
+        const line = this.restOfLine().trimEnd();
+        let end = this.index + line.length;
+        if (line.endsWith('%')) {
+            let backslashes = 0;
+            while (line.charAt(line.length - 2 - backslashes) === '\\')
+                backslashes++;
+            if (backslashes % 2 === 0) end--;
+        }
+
+        // Parse the comment's content on its own, sharing the symbols in scope.
+        const content = new Parser(
+            this.book,
+            this.text.substring(this.index, end),
+            this.getSymbols(),
+            this.resolving,
+        ).parseFormat();
+
+        // Skip past the content and anything after it on the line.
+        this.index = end;
+        this.readUntilNewLine();
+
+        return new ParagraphNode(
+            0,
+            new FormatNode('', [new CommentNode(content)]),
+        );
     }
 
     parseParagraph(): ParagraphNode {
@@ -563,8 +576,9 @@ export default class Parser {
             code = code + next;
         }
 
-        // Trim the code.
-        code = code.trim();
+        // Trim blank lines before and whitespace after the code, but not the
+        // indentation of its first line.
+        code = code.replace(/^([ \t]*\n)+/, '').trimEnd();
 
         // Read the backtick.
         if (this.nextIs('`')) this.read();
@@ -732,23 +746,10 @@ export default class Parser {
             // Parse a link
             else if (this.nextIs('[')) segments.push(this.parseLink());
             // Parse inline comments
-            else if (this.charBeforeNext() === ' ' && this.nextIs('%'))
+            else if (this.nextIs('%') && this.nextIsCommentStart())
                 segments.push(this.parseComment());
-            // Parse an unresolved symbol
-            else if (next === '@') {
-                // Read the @, then the symbol name.
-                this.read();
-                let symbol = '';
-                // Stop at the end of the name or file.
-                let next = this.peek();
-                while (next !== null && /[a-zA-Z0-9]/.test(next)) {
-                    symbol = symbol + this.read();
-                    next = this.peek();
-                }
-                segments.push(
-                    new ErrorNode(undefined, "Couldn't find symbol @" + symbol),
-                );
-            }
+            // Parse a symbol
+            else if (next === '@') segments.push(this.parseSymbol());
             // Parse a label
             else if (
                 next === ':' &&
@@ -963,8 +964,8 @@ export default class Parser {
         // Read the footnote content.
         const footnote = this.parseFormat('}');
 
-        // Read the closing }
-        this.read();
+        // Read the closing }, if it was closed before the end of the line.
+        if (this.peek() === '}') this.read();
 
         return new FootnoteNode(footnote);
     }
@@ -976,8 +977,8 @@ export default class Parser {
         // Read the phrase
         const text = this.readUntilNewlineOr('~');
 
-        // Read the closing ~
-        this.read();
+        // Read the closing ~, if it was closed before the end of the line.
+        if (this.peek() === '~') this.read();
 
         // Read the glossary entry ID
         let glossaryID = '';
@@ -991,16 +992,62 @@ export default class Parser {
         return new DefinitionNode(new TextNode(text), glossaryID);
     }
 
-    parseEscaped(): TextNode | ErrorNode {
-        // Skip the scape and just add the next character.
+    parseEscaped(): TextNode {
+        // Skip the escape and just add the next character.
         this.read();
-        const char = this.read();
-        if (char) return new TextNode(char);
+        // A backslash at the end of a line or the text escapes nothing, so
+        // keep it as a backslash rather than dropping it or the newline.
+        if (!this.more() || this.nextIs('\n')) return new TextNode('\\');
+        return new TextNode(this.read() ?? '');
+    }
 
-        return new ErrorNode(undefined, 'Unterminated escape.');
+    /**
+     * Parse @name. The name is the longest symbol in scope that the text
+     * continues with, so edition symbols whose names have other characters
+     * still resolve; otherwise it's the letters and numbers after the @. A
+     * symbol with no definition still keeps its name, so it is saved as written.
+     */
+    parseSymbol(): SymbolNode | TextNode {
+        // Read the @
+        this.read();
+
+        const symbols = this.getSymbols();
+        const rest = this.rest();
+        let name = Object.keys(symbols)
+            .filter(
+                (candidate) =>
+                    candidate.length > 0 &&
+                    rest.startsWith(candidate) &&
+                    !symbolNameRE.test(rest.charAt(candidate.length)),
+            )
+            .sort((a, b) => b.length - a.length)[0];
+
+        if (name === undefined) {
+            name = '';
+            while (symbolNameRE.test(this.peek() ?? '')) name += this.read();
+            // A lone @ isn't a symbol; keep it as text.
+            if (name === '') return new TextNode('@');
+        } else this.index += name.length;
+
+        const definition = symbols[name];
+        return new SymbolNode(
+            name,
+            // Leave undefined symbols, and symbols defined in terms of
+            // themselves, unexpanded.
+            definition === undefined || this.resolving.has(name)
+                ? undefined
+                : new Parser(
+                      this.book,
+                      definition,
+                      { ...this.inherited, ...this.metadata.symbols },
+                      new Set([...this.resolving, name]),
+                  ).parseFormat(),
+        );
     }
 
     parseLink(): LinkNode | ErrorNode {
+        const start = this.index;
+
         // Read the [
         this.read();
 
@@ -1010,7 +1057,11 @@ export default class Parser {
         // Catch missing bars
         if (this.peek() !== '|') {
             this.readUntilNewLine();
-            return new ErrorNode(undefined, "Missing '|' in link");
+            // Keep what was read, so that saving doesn't drop it.
+            return new ErrorNode(
+                this.text.substring(start, this.index),
+                "Missing '|' in link",
+            );
         }
 
         // Read the |
@@ -1022,7 +1073,10 @@ export default class Parser {
         // Catch missing closing
         if (this.peek() !== ']') {
             this.readUntilNewLine();
-            return new ErrorNode(undefined, 'Missing ] in link');
+            return new ErrorNode(
+                this.text.substring(start, this.index),
+                'Missing ] in link',
+            );
         }
 
         // Read the ]

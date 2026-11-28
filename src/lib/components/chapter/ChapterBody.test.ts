@@ -4,6 +4,8 @@ import { tick } from 'svelte';
 import { writable } from 'svelte/store';
 import Parser from '#lib/models/chapter/Parser.js';
 import Chapter from '#lib/models/book/Chapter.js';
+import Edition from '#lib/models/book/Edition.js';
+import type ChapterNode from '#lib/models/chapter/ChapterNode.js';
 import ChapterBody from './ChapterBody.svelte';
 import { CARET, CHAPTER, EDITION } from '#lib/components/page/Contexts.js';
 import type ChapterContext from '#lib/components/page/ChapterContext.js';
@@ -106,4 +108,72 @@ test('lays out marginals on render and again when content changes', async () => 
     });
     await tick();
     expect(layout.mock.calls.length).toBeGreaterThan(initialCalls);
+});
+
+function renderWithEdition(node: ChapterNode, edition: Edition | undefined) {
+    return render(ChapterBody, {
+        props: { node },
+        context: new Map<symbol, unknown>([
+            [CHAPTER, writable(makeChapterContext(() => undefined))],
+            [EDITION, writable(edition)],
+            [CARET, writable(undefined)],
+        ]),
+    });
+}
+
+function editionWithSymbols(symbols: Record<string, string>) {
+    return Edition.fromJSON(undefined, {
+        title: 'Test',
+        authors: [],
+        number: 1,
+        summary: '',
+        published: null,
+        images: {},
+        description: '',
+        chapters: [],
+        license: '',
+        acknowledgements: '',
+        tags: [],
+        sources: {},
+        references: {},
+        symbols,
+        glossary: {},
+        theme: null,
+        uids: [],
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+}
+
+test('renders symbols as their definitions', () => {
+    const edition = editionWithSymbols({ press: 'the *Bookish* press' });
+    const { container } = renderWithEdition(
+        Parser.parseChapter(edition, '@me: Amy\n\n@me wrote for @press.'),
+        edition,
+    );
+    const symbols = container.querySelectorAll('.bookish-symbol');
+    expect(symbols).toHaveLength(2);
+    expect(symbols[0].textContent).toBe('Amy');
+    expect(symbols[1].querySelector('strong')?.textContent).toBe('Bookish');
+    expect(container.textContent).not.toContain('@');
+});
+
+test('looks up symbols the parser could not resolve, such as pasted ones', () => {
+    const edition = editionWithSymbols({ press: 'the press' });
+    const { container } = renderWithEdition(
+        Parser.parseChapter(undefined, 'For @press.'),
+        edition,
+    );
+    expect(container.querySelector('.bookish-symbol')?.textContent).toBe(
+        'the press',
+    );
+});
+
+test('renders unknown symbols as written', () => {
+    const { container } = renderWithEdition(
+        Parser.parseChapter(undefined, 'An @unknown symbol.'),
+        undefined,
+    );
+    expect(container.querySelector('.bookish-symbol')?.textContent).toBe(
+        '@unknown',
+    );
 });

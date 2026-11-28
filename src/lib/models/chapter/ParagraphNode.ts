@@ -7,6 +7,21 @@ import type { CaretRange } from './Caret';
 import AtomNode from './AtomNode';
 import MetadataNode from './MetadataNode';
 
+/**
+ * Text that happens to start a paragraph the way another block starts (a #
+ * header, a | embed, a , table, a numbered list, a line of dashes, an = or "
+ * alone on a line, or an @name: symbol declaration) would be parsed as that
+ * block when the chapter is next loaded, so escape it. Other block markers
+ * (*, `, %) are already escaped by the text itself.
+ */
+function escapeBlockStart(bookdown: string): string {
+    if (/^[#|,]/.test(bookdown) || /^[0-9]+\./.test(bookdown))
+        return '\\' + bookdown;
+    if (/^-+[ \t]*$/.test(bookdown)) return bookdown.replace(/-/g, '\\-');
+    if (/^[="][ \t]*$/.test(bookdown)) return '\\' + bookdown;
+    return bookdown.replace(/^(@[a-zA-Z0-9]+[ \t]*):/, '$1\\:');
+}
+
 export default class ParagraphNode extends BlockNode {
     readonly #format: FormatNode;
     readonly #level: number;
@@ -86,7 +101,7 @@ export default class ParagraphNode extends BlockNode {
 
     toBookdown(): string {
         return this.#level === 0
-            ? this.#format.toBookdown()
+            ? escapeBlockStart(this.#format.toBookdown())
             : `${'#'.repeat(this.#level)} ${this.#format.toBookdown()}`;
     }
 

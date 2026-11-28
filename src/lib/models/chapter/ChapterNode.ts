@@ -80,6 +80,11 @@ export default class ChapterNode extends BlocksNode {
         );
     }
 
+    /** The symbols declared at the top of the chapter, by name. */
+    getSymbols(): Record<string, string> {
+        return this.#metadata.symbols;
+    }
+
     getFirstParagraph(): ParagraphNode | undefined {
         return this.getBlocks().find(
             (b): b is ParagraphNode => b instanceof ParagraphNode,

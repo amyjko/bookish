@@ -27,6 +27,7 @@ import FootnoteNode from '../models/chapter/FootnoteNode';
 import FormatNode from '../models/chapter/FormatNode';
 import InlineCodeNode from '../models/chapter/InlineCodeNode';
 import LabelNode from '../models/chapter/LabelNode';
+import SymbolNode from '../models/chapter/SymbolNode';
 import LineBreakNode from '../models/chapter/LineBreakNode';
 import LinkNode from '../models/chapter/LinkNode';
 import ListNode from '../models/chapter/ListNode';
@@ -310,6 +311,14 @@ function inline(node: Node, local: Local): string {
     if (node instanceof LabelNode)
         // An empty anchor, so links to this label resolve. toHTML() drops these.
         return `<span id="${escapeAttribute(node.getMeta())}"></span>`;
+
+    // Symbols expand to their definitions; undefined ones stay as written.
+    if (node instanceof SymbolNode) {
+        const definition = node.getDefinition();
+        return definition
+            ? inline(definition, local)
+            : escapeText(`@${node.getName()}`);
+    }
 
     // Editorial comments never reach readers.
     if (node instanceof CommentNode) return '';
