@@ -19,6 +19,8 @@ const backend = vi.hoisted(() => ({
     title: undefined as string | undefined,
     /** How many upcoming edition/book writes should fail. */
     editionFailures: 0,
+    /** The code failed writes report. */
+    failureCode: 'unavailable',
     bookFailures: 0,
     /** If set, edition writes wait for this before completing. */
     gate: undefined as Promise<void> | undefined,
@@ -58,8 +60,8 @@ vi.mock('#lib/models/CRUD.js', () => ({
         if (backend.gate) await backend.gate;
         if (backend.editionFailures > 0) {
             backend.editionFailures--;
-            throw Object.assign(new Error('unavailable'), {
-                code: 'unavailable',
+            throw Object.assign(new Error(backend.failureCode), {
+                code: backend.failureCode,
             });
         }
         for (const chapter of next.chapters) {
@@ -93,6 +95,7 @@ beforeEach(() => {
     backend.stored.clear();
     backend.title = undefined;
     backend.editionFailures = 0;
+    backend.failureCode = 'unavailable';
     backend.bookFailures = 0;
     backend.gate = undefined;
     backend.editionWrites = 0;
@@ -202,4 +205,32 @@ test('edits made while a save is in flight are saved too', async () => {
 
     expect(backend.stored.get('chapter1')).toBe('Second draft.');
     expect(status()).toBe('Saved');
+});
+
+test('a save refused for lack of permission stays refused, without a retry storm', async () => {
+    const { screen, original, status } = await mount();
+
+    // Access was revoked: every write from now on is refused.
+    backend.failureCode = 'permission-denied';
+    backend.editionFailures = 1000;
+    const edited = withText(original, 'Can’t be saved.');
+    await screen.rerender({ edition: edited });
+    await wait(1500);
+    expect(status()).toBe('Error');
+    const writes = backend.editionWrites;
+
+    // Firestore rolls back the refused write, which arrives as a snapshot of
+    // the stored edition; that must not set off another refused save.
+    await screen.rerender({ edition: original.withTitle(original.getTitle()) });
+    await screen.rerender({ edition: edited.withTitle(edited.getTitle()) });
+    await wait(60000);
+    expect(backend.editionWrites - writes).toBeLessThanOrEqual(2);
+    expect(status()).toBe('Error');
+
+    // A real edit is still attempted.
+    const before = backend.editionWrites;
+    await screen.rerender({ edition: withText(edited, 'Another try.') });
+    await wait(1500);
+    expect(backend.editionWrites).toBe(before + 1);
+    expect(status()).toBe('Error');
 });

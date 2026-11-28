@@ -121,6 +121,36 @@
     const backoff = (failures: number) =>
         Math.min(30000, 1000 * 2 ** Math.min(failures, 5));
 
+    /** Failures that retrying can't fix, such as access being revoked. */
+    const PERMANENT = [
+        'permission-denied',
+        'unauthenticated',
+        'invalid-argument',
+        'failed-precondition',
+        'not-found',
+    ];
+    const isPermanent = (error: unknown) =>
+        PERMANENT.includes(String((error as { code?: unknown })?.code ?? ''));
+
+    /**
+     * Editions whose saves were refused outright, so they aren't sent again.
+     * Firestore rolls back a refused write, which arrives as a snapshot; without
+     * this, each rollback would trigger another refused save, forever.
+     */
+    const refused = new Set<string>();
+    function fingerprint(edition: Edition) {
+        return JSON.stringify(
+            [edition.toObject(), edition.chapters.map((c) => c.text)],
+            (_, value) =>
+                value !== null &&
+                typeof value === 'object' &&
+                'path' in value &&
+                'id' in value
+                    ? value.path
+                    : value,
+        );
+    }
+
     async function saveEdition() {
         if ($edition === undefined) return;
         if (savingEdition) {
@@ -132,6 +162,12 @@
         // Save the edition as it is now; edits made while this save is in
         // flight are saved by the next.
         const saving = $edition;
+
+        // Don't resend an edition whose save was already refused.
+        if (refused.size > 0 && refused.has(fingerprint(saving))) {
+            setStatus('edition', BookSaveStatus.Error);
+            return;
+        }
         const previousDocID = previousSavedEdition?.getEditionRef()?.id;
         const newDocID = saving.getEditionRef()?.id;
 
@@ -171,6 +207,7 @@
                 const saved = withRefs(saving);
                 previousSavedEdition = saved;
                 editionFailures = 0;
+                refused.clear();
 
                 // Set the edition after we save it, since things like chapter refs can change for new chapters.
                 const current = $edition;
@@ -187,11 +224,16 @@
             } catch (error) {
                 console.error(error);
                 setStatus('edition', BookSaveStatus.Error);
-                editionFailures++;
-                editionRetry = setTimeout(
-                    saveEdition,
-                    backoff(editionFailures),
-                );
+                // Retry failures that might pass, like a dropped connection;
+                // remember refusals, which won't, so they aren't resent.
+                if (isPermanent(error)) refused.add(fingerprint(saving));
+                else {
+                    editionFailures++;
+                    editionRetry = setTimeout(
+                        saveEdition,
+                        backoff(editionFailures),
+                    );
+                }
             } finally {
                 savingEdition = false;
                 if (editionSaveRequested) {
@@ -213,8 +255,10 @@
             } catch (error) {
                 console.error(error);
                 setStatus('book', BookSaveStatus.Error);
-                bookFailures++;
-                bookRetry = setTimeout(saveBook, backoff(bookFailures));
+                if (!isPermanent(error)) {
+                    bookFailures++;
+                    bookRetry = setTimeout(saveBook, backoff(bookFailures));
+                }
             }
         }
     }
@@ -243,7 +287,8 @@
             );
         }
 
-        setStatus('edition', BookSaveStatus.Changed);
+        // While saves are being refused, keep saying so until one succeeds.
+        if (refused.size === 0) setStatus('edition', BookSaveStatus.Changed);
         editionTimer = debounce(editionTimer, saveEdition);
     }
 
