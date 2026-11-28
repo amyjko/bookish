@@ -178,7 +178,8 @@
                 const revised = edited ? withRefs(current) : saved;
                 if (revised !== current) edition.set(revised);
 
-                setStatus('edition', 
+                setStatus(
+                    'edition',
                     edited || editionSaveRequested
                         ? BookSaveStatus.Changed
                         : BookSaveStatus.Saved,
@@ -283,7 +284,8 @@
         // Untracked: scheduleSave reads and writes the book store, which
         // would otherwise make this effect re-run itself forever whenever
         // the edition's title, cover, authors, or description change.
-        if ($edition && $edition !== previousSavedEdition) untrack(scheduleSave);
+        if ($edition && $edition !== previousSavedEdition)
+            untrack(scheduleSave);
     });
     // When the book changes, debounce a save.
     $effect(() => {
