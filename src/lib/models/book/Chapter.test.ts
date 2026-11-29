@@ -112,6 +112,18 @@ describe('getIndex', () => {
             expect(words).not.toContain(contraction);
     });
 
+    test('indexes words that are also names of built-in object properties', () => {
+        // The index was a plain object, so "constructor" found an inherited
+        // function instead of a list, and the index page crashed.
+        const index = chapter(
+            'The constructor’s toString and valueOf, then hasOwnProperty and __proto__ and constructor again.',
+        ).getIndex(edition);
+        expect(index.constructor).toHaveLength(2);
+        expect(index.tostring).toHaveLength(1);
+        expect(index.valueof).toHaveLength(1);
+        expect(index.hasownproperty).toHaveLength(1);
+    });
+
     test('is empty when the text is not loaded', () => {
         expect(chapter(null).getIndex(edition)).toEqual({});
     });

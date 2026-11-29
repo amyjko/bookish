@@ -1151,7 +1151,8 @@ export default class Edition {
 
     getBookIndex(): Record<string, Set<string>> {
         // A map from word to a map of chapters containing the word
-        const bookIndex: Record<string, Set<string>> = {};
+        // No prototype, so words like "constructor" are just words.
+        const bookIndex: Record<string, Set<string>> = Object.create(null);
 
         // Construct the index by building a dictionary of chapters in which each word appears.
         this.chapters.forEach((chapter) => {

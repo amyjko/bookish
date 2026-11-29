@@ -50,6 +50,7 @@ A hardening release: about 800 new tests (from about 215 to about 1,000), and fi
 - Error text is readable in dark mode; the error red was nearly black on the dark background, which also hid the "Not saved" status.
 - The notice for changes that couldn't be saved uses the app's own pattern, a rule down the left side, instead of a red-bordered box.
 - Adding an editor explains when it fails, including when the server can't be reached.
+- A book's index page crashed if any chapter used a word that's also a built-in JavaScript property name, such as "constructor" (which broke the index of Human-Centered Programming Languages on bookish.press).
 - A failed Firestore listener shows a message instead of loading forever.
 - A chapter no longer flashes "Unable to load chapter text" while its text is still loading.
 
