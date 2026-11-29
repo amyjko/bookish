@@ -428,7 +428,9 @@ export default class Chapter {
                 .filter((token) => token !== '');
 
             // Index the words
-            const index: Record<string, Array<Match>> = {};
+            // No prototype: book words like "constructor" or "toString"
+            // must not find Object's built-in properties.
+            const index: Record<string, Array<Match>> = Object.create(null);
             words.forEach((word, wordNumber) => {
                 // Skip non words. We keep them for search results.
                 if (!/\p{L}/u.test(word)) return;

@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import type { DocumentReference } from 'firebase/firestore';
 import Edition from './Edition';
+import * as fixtures from '../../../tests/fixtures';
 import Chapter from './Chapter';
 import Reference from './Reference';
 import FormatNode from '../chapter/FormatNode';
@@ -454,4 +455,17 @@ describe('misc', () => {
             edition.withHeader('references', 'Cited').getHeader('references'),
         ).toBe('Cited');
     });
+});
+
+test('the book index handles words named like built-in object properties', () => {
+    const { makeEdition } = fixtures;
+    const edition = makeEdition();
+    const chapter = edition.getChapter('chapter1')!;
+    const revised = edition.withRevisedChapter(
+        chapter,
+        chapter.withText('A constructor’s toString, and a constructor.'),
+    );
+    const index = revised.getBookIndex();
+    expect([...index.constructor]).toEqual(['chapter1']);
+    expect([...index.tostring]).toEqual(['chapter1']);
 });
