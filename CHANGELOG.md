@@ -1,6 +1,6 @@
 # bookish changelog
 
-# Unreleased
+# 0.12.0 - 2026-11-28
 
 A hardening release: about 800 new tests (from about 215 to about 1,000), and fixes for everything they found. Read **Deploying** before releasing.
 
