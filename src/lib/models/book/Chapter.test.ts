@@ -70,6 +70,48 @@ describe('getIndex', () => {
         expect(Object.keys(index).toSorted()).toEqual(['cat', 'store']);
     });
 
+    test('indexes possessives under the word they belong to', () => {
+        // Keeping apostrophes in words (so contractions aren't split into
+        // fragments like "didn") must not drop possessives from the index.
+        const index = chapter(
+            "A children’s librarian, Apple’s software, and the students’ work. Also James's book.",
+        ).getIndex(edition);
+        expect(Object.keys(index)).toEqual(
+            expect.arrayContaining([
+                'children',
+                'apple',
+                'students',
+                'james',
+                'librarian',
+            ]),
+        );
+        // The match shows the word as written.
+        expect(index.children[0].match).toBe('children’s');
+    });
+
+    test('indexes quoted words and names with apostrophes, but not contractions', () => {
+        const index = chapter(
+            "Also called ‘motherboard’, said ‘hello’ to D’Ignazio and O'Leary, but they’re and we’ll aren’t words.",
+        ).getIndex(edition);
+        const words = Object.keys(index);
+        expect(words).toEqual(
+            expect.arrayContaining([
+                'motherboard',
+                'hello',
+                'd’ignazio',
+                'o’leary', // the parser curls straight apostrophes
+            ]),
+        );
+        for (const contraction of [
+            'they’re',
+            'we’ll',
+            'aren’t',
+            'they',
+            'aren',
+        ])
+            expect(words).not.toContain(contraction);
+    });
+
     test('is empty when the text is not loaded', () => {
         expect(chapter(null).getIndex(edition)).toEqual({});
     });
