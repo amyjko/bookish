@@ -86,7 +86,7 @@
         <p
             ><em
                 >This index includes all words, excluding common English words,
-                words with apostrophes, and words ending in -ly.</em
+                contractions, and words ending in -ly.</em
             ></p
         >
 
