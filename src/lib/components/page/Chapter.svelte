@@ -230,8 +230,12 @@
     let chapterNumber = $derived($edition?.getChapterNumber(chapterID));
     let chapterSection = $derived($edition?.getChapterSection(chapterID));
     let chapterAST = $derived($edition ? chapter.getAST($edition) : undefined);
-    let citations = $derived(chapterAST ? chapterAST.getCitations() : undefined);
-    let editionNumber = $derived($edition ? $edition.getEditionNumber() : undefined);
+    let citations = $derived(
+        chapterAST ? chapterAST.getCitations() : undefined,
+    );
+    let editionNumber = $derived(
+        $edition ? $edition.getEditionNumber() : undefined,
+    );
 
     // Coalesce marginal layout requests from descendants into a single
     // layout pass per animation frame. Marginal components request a pass
@@ -273,7 +277,9 @@
 {#if $edition}
     <Page
         afterLoaded={scrollToLastLocation}
-        title={print ? undefined : `${$edition.getTitle()} - ${chapter.getTitle()}`}
+        title={print
+            ? undefined
+            : `${$edition.getTitle()} - ${chapter.getTitle()}`}
     >
         <Header
             {editable}
@@ -290,10 +296,12 @@
         >
             <!-- Collapse the outline if a marginal is selected. -->
             {#snippet outline()}
-                        <Outline
-                    
+                <Outline
                     collapse={$marginal !== undefined}
-                    previous={$edition.getPreviousChapterID(chapterID, editable)}
+                    previous={$edition.getPreviousChapterID(
+                        chapterID,
+                        editable,
+                    )}
                     next={$edition.getNextChapterID(chapterID, editable)}
                     listener={(expanded) => {
                         // If the outline is being expanded, hide the marginal, otherwise leave it alone.
@@ -303,76 +311,74 @@
                         hideOutlineIfObscured();
                     }}
                 />
-                    {/snippet}
+            {/snippet}
             <!-- Add an editable chapter ID if in editor mode -->
             {#snippet before()}
-                    
-                    {#if editable && $book}
-                        <Muted>
-                            <em>bookish.press/book/</em><TextEditor
-                                text={chapter.getID()}
-                                label="Chapter URL ID editor"
-                                save={// After the ID is edited, reload the page with the new URL.
-                                async (newChapterID) => {
-                                    if ($book) {
-                                        setChapter(
-                                            edition,
-                                            chapter,
-                                            chapter.withChapterID(newChapterID),
-                                        );
-                                        // Navigate to the new ID
-                                        goto(
-                                            `/write/${$book.getID()}/${editionNumber}/${newChapterID}`,
-                                            {
-                                                reset: false,
-                                            },
-                                        );
-                                    }
-                                }}
-                                placeholder="chapter name"
-                                valid={(newChapterID) =>
-                                    !/^[a-zA-Z0-9]+$/.test(newChapterID)
-                                        ? 'Chapter IDs must be one or more letters or numbers'
-                                        : chapter.getID() !== newChapterID &&
-                                            $edition?.hasChapter(newChapterID)
-                                          ? "There's already a chapter that has this ID."
-                                          : undefined}
-                                saveOnExit={true}
-                            />
-                        </Muted>
-                    {/if}
-                    {#if editable}
-                        <Toggle
-                            on={chapter.isNumbered()}
-                            save={(on) =>
-                                setChapter(
-                                    edition,
-                                    chapter,
-                                    chapter.asNumbered(on),
-                                )}
+                {#if editable && $book}
+                    <Muted>
+                        <em>bookish.press/book/</em><TextEditor
+                            text={chapter.getID()}
+                            label="Chapter URL ID editor"
+                            save={// After the ID is edited, reload the page with the new URL.
+                            async (newChapterID) => {
+                                if ($book) {
+                                    setChapter(
+                                        edition,
+                                        chapter,
+                                        chapter.withChapterID(newChapterID),
+                                    );
+                                    // Navigate to the new ID
+                                    goto(
+                                        `/write/${$book.getID()}/${editionNumber}/${newChapterID}`,
+                                        {
+                                            reset: false,
+                                        },
+                                    );
+                                }
+                            }}
+                            placeholder="chapter name"
+                            valid={(newChapterID) =>
+                                !/^[a-zA-Z0-9]+$/.test(newChapterID)
+                                    ? 'Chapter IDs must be one or more letters or numbers'
+                                    : chapter.getID() !== newChapterID &&
+                                        $edition?.hasChapter(newChapterID)
+                                      ? "There's already a chapter that has this ID."
+                                      : undefined}
+                            saveOnExit={true}
+                        />
+                    </Muted>
+                {/if}
+                {#if editable}
+                    <Toggle
+                        on={chapter.isNumbered()}
+                        save={(on) =>
+                            setChapter(
+                                edition,
+                                chapter,
+                                chapter.asNumbered(on),
+                            )}
+                    >
+                        <ChapterNumber
+                            >{#if chapterNumber !== undefined}Chapter {chapterNumber}{:else}<Muted
+                                    >Unnumbered</Muted
+                                >{/if}</ChapterNumber
                         >
-                            <ChapterNumber
-                                >{#if chapterNumber !== undefined}Chapter {chapterNumber}{:else}<Muted
-                                        >Unnumbered</Muted
-                                    >{/if}</ChapterNumber
-                            >
-                        </Toggle>
-                    {:else if chapterNumber !== undefined}
-                        <ChapterNumber>Chapter {chapterNumber}</ChapterNumber>
-                    {/if}
-                    {#if chapterSection !== undefined && chapterSection.length > 0}
-                        <span class="section-name">{chapterSection}</span>
-                    {/if}
-                
-                    {/snippet}
+                    </Toggle>
+                {:else if chapterNumber !== undefined}
+                    <ChapterNumber>Chapter {chapterNumber}</ChapterNumber>
+                {/if}
+                {#if chapterSection !== undefined && chapterSection.length > 0}
+                    <span class="section-name">{chapterSection}</span>
+                {/if}
+            {/snippet}
             <!-- If there are chapter authors, render those, otherwise use the book authors -->
             {#snippet after()}
-                        <Authors
+                <Authors
                     editable={isChapterEditable()}
-                    
                     authors={chapter.getAuthors()}
                     inheritedAuthors={$edition.getAuthors()}
-                    add={() => setChapter(edition, chapter, chapter.withAuthor(''))}
+                    add={() =>
+                        setChapter(edition, chapter, chapter.withAuthor(''))}
                     edit={(index, text) =>
                         setChapter(
                             edition,
@@ -380,9 +386,13 @@
                             chapter.withRenamedAuthor(index, text),
                         )}
                     remove={(index) =>
-                        setChapter(edition, chapter, chapter.withoutAuthor(index))}
+                        setChapter(
+                            edition,
+                            chapter,
+                            chapter.withoutAuthor(index),
+                        )}
                 />
-                    {/snippet}
+            {/snippet}
         </Header>
 
         <Instructions {editable}>
@@ -419,8 +429,9 @@
                 {:else}
                     <ChapterBody node={chapterAST} />
                 {/if}
-            {:else if $edition === undefined}Loading...{:else}Unable to load
-                chapter text{/if}
+                <!-- No text yet: it streams in after the page loads, so show
+                     nothing rather than an error while it does. -->
+            {/if}
         </section>
 
         {#if citations && citations.size > 0}

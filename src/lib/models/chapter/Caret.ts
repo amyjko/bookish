@@ -25,13 +25,21 @@ export function getNavigableNodes(
         ) as (AtomNode<any> | TextNode | LineBreakNode)[];
 }
 
+/**
+ * The outermost formats in the node, in document order: paragraphs, list items, table cells, captions.
+ * Formats inside other formats (including inside footnotes) belong to their outer format.
+ * If the node is a format, it's the only root.
+ */
 function getFormatRoots(node: Node): FormatNode[] {
+    if (node instanceof FormatNode) return [node];
     const roots: FormatNode[] = [];
-    node.traverse((node, parents) => {
+    node.traverse((node, path) => {
+        // The path includes the node itself, so check its ancestors.
         if (
             node instanceof FormatNode &&
-            parents.length > 0 &&
-            !(parents[parents.length - 1] instanceof FormatNode)
+            !path
+                .slice(0, -1)
+                .some((ancestor) => ancestor instanceof FormatNode)
         )
             roots.push(node);
     });

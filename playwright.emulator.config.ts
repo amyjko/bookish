@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { EMULATOR_PORTS } from './src/tests/support/ports';
 
 /**
  * Playwright suite that runs the app against dedicated Firebase emulators
@@ -8,15 +9,11 @@ import { defineConfig } from '@playwright/test';
  *
  * Requires a prior `npm run build`; `npm run test:e2e:emu` does both.
  */
-export const EMULATOR_PORTS = {
-    auth: '19099',
-    firestore: '18080',
-    storage: '19199',
-    functions: '15001',
-};
+export { EMULATOR_PORTS };
 
 export default defineConfig({
     testDir: 'e2e-emulator',
+    globalSetup: './e2e-emulator/global-setup.ts',
     // Tests sign in and edit seeded data; run serially for determinism.
     workers: 1,
     use: {
@@ -38,6 +35,10 @@ export default defineConfig({
                 PUBLIC_EMULATOR_FIRESTORE: EMULATOR_PORTS.firestore,
                 PUBLIC_EMULATOR_STORAGE: EMULATOR_PORTS.storage,
                 PUBLIC_EMULATOR_FUNCTIONS: EMULATOR_PORTS.functions,
+                // The reader's server-side load uses firebase-admin, which
+                // finds the emulators through these rather than PUBLIC_*.
+                FIRESTORE_EMULATOR_HOST: `127.0.0.1:${EMULATOR_PORTS.firestore}`,
+                FIREBASE_AUTH_EMULATOR_HOST: `127.0.0.1:${EMULATOR_PORTS.auth}`,
             },
         },
     ],

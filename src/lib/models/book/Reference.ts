@@ -30,16 +30,9 @@ export default class Reference {
     }
 
     toText() {
-        return (
-            this.authors +
-            ' ' +
-            this.year +
-            ' ' +
-            this.title +
-            ' ' +
-            this.source +
-            (this.summary ? this.summary : '')
-        );
+        return [this.authors, this.year, this.title, this.source, this.summary]
+            .filter((part) => part.length > 0)
+            .join(' ');
     }
 
     toList() {
@@ -165,7 +158,8 @@ export default class Reference {
             this.year === ref.year &&
             this.title === ref.title &&
             this.source === ref.source &&
-            this.summary == ref.summary &&
+            this.url === ref.url &&
+            this.summary === ref.summary &&
             this.short === ref.short
         );
     }

@@ -500,7 +500,7 @@ test('Indent/unindent list items', () => {
                 true,
             )
             ?.toBookdown(),
-    ).toBe('1.. First paragraph.\n2. Last paragraph.');
+    ).toBe('1.. First paragraph.\n1. Last paragraph.');
 
     const indented = new ChapterNode([numberedList]).withListsIndented(
         {
@@ -808,7 +808,7 @@ test('Copy/paste', () => {
     });
 
     // Lists
-    expect(partialList?.toBookdown()).toBe(`1.. a\n2. t`);
+    expect(partialList?.toBookdown()).toBe(`1.. a\n1. t`);
     expect(partialListAndParagraph?.toBookdown()).toBe(
         `1. two\n2. three\n\nPost`,
     );

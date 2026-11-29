@@ -82,7 +82,7 @@ export default class TableNode extends BlockNode {
             this.#rows
                 .map(
                     (row) =>
-                        `,${row.map((cell) => cell.toBookdown()).join('|')}`,
+                        `,${row.map((cell) => cell.toBookdown('|')).join('|')}`,
                 )
                 .join('\n') +
             `\n${this.#position === '|' ? '' : this.#position}${
@@ -97,7 +97,7 @@ export default class TableNode extends BlockNode {
                 (row) =>
                     `<tr>${row
                         .map((cell) => `<td>${cell.toHTML()}</td>`)
-                        .join('')}`,
+                        .join('')}</tr>`,
             )
             .join(
                 '',

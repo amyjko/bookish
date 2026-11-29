@@ -5,20 +5,21 @@
     import ChapterIDs from '#lib/models/book/ChapterID.js';
     import BulkReferenceEditor from './BulkReferenceEditor.svelte';
     import PossibleReference from './PossibleReference.svelte';
-    import { getUser, getEdition, isEditionEditable } from './Contexts';
+    import { getUser, getEdition, canEditReferences } from './Contexts';
 
     let auth = getUser();
     let edition = getEdition();
-    let editable = isEditionEditable();
+    let editable = canEditReferences();
 
-    let references = $derived($edition?.hasReferences() ? $edition.getReferences() : null);
-
+    let references = $derived(
+        $edition?.hasReferences() ? $edition.getReferences() : null,
+    );
 </script>
 
 {#if $edition}
     <Page title={`${$edition.getTitle()} - References`}>
         <Header
-            editable={isEditionEditable() ||
+            editable={canEditReferences() ||
                 ($auth !== undefined &&
                     $auth.user !== null &&
                     $edition.isChapterEditor($auth.user.uid))}
@@ -41,8 +42,7 @@
                     : undefined}
         >
             {#snippet outline()}
-                        <Outline
-                    
+                <Outline
                     previous={$edition.getPreviousChapterID(
                         ChapterIDs.ReferencesID,
                         editable,
@@ -52,7 +52,7 @@
                         editable,
                     )}
                 />
-                    {/snippet}
+            {/snippet}
         </Header>
         {#if editable}<BulkReferenceEditor />{/if}
         {#if references !== null}

@@ -17,7 +17,8 @@ export default class CommentNode extends AtomNode<FormatNode> {
         return '';
     }
     toHTML(): string {
-        return `(${this.getMeta().toHTML()})`;
+        // Editorial comments are for authors, not readers, as in the EPUB.
+        return '';
     }
 
     getDefaultCaret(): Caret | undefined {
@@ -38,7 +39,7 @@ export default class CommentNode extends AtomNode<FormatNode> {
             previousText !== undefined && !previousText.getText().endsWith(' ')
                 ? ' '
                 : ''
-        }%${this.getMeta().toBookdown()}%`;
+        }%${this.getMeta().toBookdown('%')}%`;
     }
 
     copy() {

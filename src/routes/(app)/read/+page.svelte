@@ -19,7 +19,10 @@
     // Get the books when the component loads, stop listening on unmount.
     onMount(() => {
         try {
-            return listenToPublishedBooks(updateBooks);
+            return listenToPublishedBooks(
+                updateBooks,
+                (e) => (error = `Couldn't load books (${e.code}).`),
+            );
         } catch (err) {
             error = '' + err;
         }

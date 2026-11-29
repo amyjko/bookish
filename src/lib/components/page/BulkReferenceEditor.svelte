@@ -5,16 +5,12 @@
         mineReference,
     } from '#lib/util/mineReference.js';
     import Reference from '#lib/models/book/Reference.js';
-    import {
-        getEdition,
-        isEditionEditable,
-        isEditionPartiallyEditable,
-    } from './Contexts';
+    import { getEdition, canEditReferences } from './Contexts';
     import Button from '../app/Button.svelte';
 
     let edition = getEdition();
     let text = $state('');
-    let editable = isEditionEditable() || isEditionPartiallyEditable();
+    let editable = canEditReferences();
 
     function handleBulkAdd() {
         // Split by lines, skipping empty lines.

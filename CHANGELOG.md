@@ -1,5 +1,86 @@
 # bookish changelog
 
+# Unreleased
+
+A hardening release: about 800 new tests (from about 215 to about 1,000), and fixes for everything they found. Read **Deploying** before releasing.
+
+## Fixed
+
+### Privacy and permissions
+
+- Drafts are private. Firestore rules let anyone read every book, edition, and chapter, and the reader's server load streamed an unpublished edition's chapter text to anyone who visited `/<bookid>`. Drafts are now readable only by their collaborators; readers see a draft as "Coming soon". The reader also no longer sends the lists of who can edit a book.
+- Collaborators can no longer take over a book. Edition and chapter editors could rewrite a book's or edition's owners (`uids`, `chapteruids`) and subdomain. New books must be owned by their creator alone, and only publishers can create books or editions that are already published. Image uploads must be images under 20MB.
+- Chapter editors could edit every chapter and the table of contents in the editor, because any chapter editor counted as an edition editor. They can now edit only their own chapters, plus references, as intended.
+
+### Saving
+
+- Saving survives a flaky connection. A failed save used to be treated as saved, so its chapter text was never written by later saves; failed saves weren't retried; a failed book save showed "Saved"; and edits made while a save was in flight were marked saved without being written. Failed saves now retry with backoff until they succeed, edits made mid-save are saved next, and the status shows an error until they are. Saves Firestore refuses (such as for lack of permission) aren't retried in a loop.
+- Text typed just before a save was refused (for example, because the author's access was revoked mid-edit) vanished when Firestore rolled the write back, and with drafts now private, the whole page would have been replaced by an error. The book stays on screen, the text stays in the editor, a notice explains what happened and offers to copy it, and the browser asks before the page closes while saves are failing.
+- Opening a book you have no role on no longer attempts a save, which the rules refused, showing "Not saved" to someone who had changed nothing.
+- Retitling the latest edition looped forever (`effect_update_depth_exceeded`), and retitling a book right after opening it never reached the book's record.
+- New editions start as unpublished drafts. They used to copy the published date of the edition they were made from.
+- Leases on content can no longer be taken from someone who holds them, or overwrite edits made since the edition was loaded.
+
+### Chapter text and the editor
+
+- Saving a chapter permanently replaced its `@symbol` uses with their definitions. Symbols now stay symbols when saved, including the lines of table and header symbols in Critically Conscious Computing, which still render as tables and headers.
+- Saving no longer rewrites or drops text in a dozen other cases, among them paragraphs starting with `-`, `#`, `|`, or `,`; escapes next to other text; delimiters inside footnotes, comments, and table cells; a trailing backslash; first-line indentation in code; numbered lists with nested lists; `%` comment lines; and a paragraph starting with a comment.
+- Pasting inserts at the caret instead of at the end of the paragraph, keeps backslashes and line-leading markup as text, and works over a selection.
+- Undo restores the caret to the right paragraph, and redo saves.
+- Arrowing or deleting next to a footnote no longer goes into its text.
+- Inserting a comment at the start of a paragraph no longer loses the paragraph when saved.
+- Converting a formatted list to paragraphs no longer duplicates the formatted text.
+- Option+E types an acute accent, and the accent commands' descriptions are correct.
+- Model details:
+    - edition ordinal labels ("4th", "11th");
+    - word counts and reading times;
+    - the search index's context;
+    - upload file names with several dots;
+    - reference IDs, and references that differed only by URL;
+    - thumbnail URLs;
+    - moving a chapter that doesn't exist;
+    - short APA reference arrays;
+    - renaming a chapter that links to itself;
+    - `Book` sorting its caller's array in place.
+
+### Pages and messages
+
+- Pages that can't show a book now look like a book's title page, like the "Coming soon" page readers see for a draft, and say why. A missing book says there's no book at that address, and a draft someone can't open says it's private and who to ask, instead of one red "Unable to load book." for both. A missing, unpublished, or private edition is explained the same way. Only real failures use the error color. The reader's "Oops" error page is replaced too, along with its rule that made every link black in dark mode.
+- Error text is readable in dark mode; the error red was nearly black on the dark background, which also hid the "Not saved" status.
+- The notice for changes that couldn't be saved uses the app's own pattern, a rule down the left side, instead of a red-bordered box.
+- Adding an editor explains when it fails, including when the server can't be reached.
+- A failed Firestore listener shows a message instead of loading forever.
+- A chapter no longer flashes "Unable to load chapter text" while its text is still loading.
+
+## Changed
+
+- **For bookish-press users:** parsing and rendering changes that apps built on the package may notice. None of these change how the six published books render; all 180 of their pages were compared before and after.
+    - Symbol uses are now nodes in the chapter tree: `SymbolNode` inline, and `SymbolBlockNode` for lines of symbols whose definitions are blocks. They were previously expanded into text before parsing.
+    - Symbols are no longer expanded inside code, link text and URLs, embed URLs, citations, or definition phrases.
+    - Only lines made entirely of dashes are rules; `- text` is a paragraph.
+    - `%` comment lines are kept as comments, and appear in the editor.
+    - `CommentNode.toHTML` returns nothing, so copied HTML leaves comments out.
+    - `FormatNode.toText` no longer puts spaces where formatting or escapes split a word.
+    - Tables in `toHTML` close their rows.
+    - New components: `TitlePage` and `UnsavedNotice`.
+- Removed from `CRUD.ts`: `publish()`, which called a Cloud Function that no longer exists, and `getBookIDWithSubdomain()`. Checking whether a subdomain is free now uses a new `isSubdomainAvailableGen2` Cloud Function, since the client can no longer see others' drafts. Looking up a book by subdomain uses queries the new rules allow.
+- Testing:
+    - A new emulator project (`npm run test:emu`) tests the security rules as every kind of user, what CRUD writes, the reader's server load, and the Firebase behaviors Bookish relies on.
+    - New Playwright tests cover a book's lifecycle, permissions, and revoked access.
+    - CI runs the emulator tests, gates unit coverage, and pins the emulator cache to the locked firebase-tools version.
+    - A weekly canary runs the Firebase-dependent tests against the newest Firebase packages and emulators.
+
+## Deploying
+
+- Deploy everything together with `npm run stage`, which deploys hosting, rules, and functions, then the same with `npm run release`.
+    - The new Firestore and Storage rules reject the old client's subdomain lookup.
+    - The new client needs `isSubdomainAvailableGen2`.
+- After deploying to dev, check these:
+    - a stranger opening an unpublished book sees "A private draft";
+    - setting a subdomain works;
+    - a chapter editor can save their chapter.
+- Watch for missing-index errors on the subdomain queries; the emulator doesn't enforce indexes.
+
 # 0.11.2 - 2026-11-14
 
 ## Changed

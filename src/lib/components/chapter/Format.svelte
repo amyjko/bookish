@@ -6,6 +6,7 @@
     import FootnoteNode from '#lib/models/chapter/FootnoteNode.js';
     import InlineCodeNode from '#lib/models/chapter/InlineCodeNode.js';
     import LabelNode from '#lib/models/chapter/LabelNode.js';
+    import SymbolNode from '#lib/models/chapter/SymbolNode.js';
     import LinkNode from '#lib/models/chapter/LinkNode.js';
     import TextNode from '#lib/models/chapter/TextNode.js';
     import Problem from './Problem.svelte';
@@ -15,6 +16,7 @@
     import Footnote from './Footnote.svelte';
     import InlineCode from './InlineCode.svelte';
     import Label from './Label.svelte';
+    import SymbolView from './Symbol.svelte';
     import Link from './Link.svelte';
     import Comment from './Comment.svelte';
     import Text from './Text.svelte';
@@ -73,6 +75,8 @@
             />{:else if segment instanceof LabelNode}<Label
                 node={segment}
             />{:else if segment instanceof CommentNode}<Comment
+                node={segment}
+            />{:else if segment instanceof SymbolNode}<SymbolView
                 node={segment}
             />{:else if segment instanceof FormatNode}<Format
                 node={segment}

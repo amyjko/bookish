@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
+    editionPathFor,
+    readDoc,
+    uidFor,
     accountExists,
     captureErrors,
     callFunction,
@@ -142,9 +145,23 @@ test('a newly added editor shows by email, before and after a reload', async ({
     // Shown at once, from the email that was typed, before any save.
     await expect(editors).toContainText(`added-later-${id}@example.com`);
 
-    // After the autosave (debounced by a second), a fresh load gets the
+    // Once the autosave has stored the new editor, a fresh load gets the
     // email from the server instead.
-    await page.waitForTimeout(3000);
+    await expect
+        .poll(
+            async () => {
+                const added = await uidFor(
+                    `added-later-${id}@example.com`,
+                ).catch(() => undefined);
+                const book = await readDoc(editionPathFor(`adderbook${id}`));
+                return (
+                    added !== undefined &&
+                    (book?.uids as string[]).includes(added)
+                );
+            },
+            { timeout: 15000 },
+        )
+        .toBe(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('section.emails').first()).toContainText(
         `added-later-${id}@example.com`,

@@ -1,27 +1,18 @@
 <script lang="ts">
     import BookishNode from '#lib/models/chapter/Node.js';
-    import ChapterNode from '#lib/models/chapter/ChapterNode.js';
     import LinkNode from '#lib/models/chapter/LinkNode.js';
     import ParagraphNode from '#lib/models/chapter/ParagraphNode.js';
     import TextNode from '#lib/models/chapter/TextNode.js';
     import AtomNode from '#lib/models/chapter/AtomNode.js';
     import FormatNode from '#lib/models/chapter/FormatNode.js';
-    import BlocksNode from '#lib/models/chapter/BlocksNode.js';
-    import ListNode from '#lib/models/chapter/ListNode.js';
-    import TableNode from '#lib/models/chapter/TableNode.js';
-    import MetadataNode from '#lib/models/chapter/MetadataNode.js';
     import type RootNode from '#lib/models/chapter/RootNode.js';
     import type Edit from '#lib/models/chapter/Edit.js';
-    import CodeNode from '#lib/models/chapter/CodeNode.js';
-    import BlockNode from '#lib/models/chapter/BlockNode.js';
     import EmbedNode from '#lib/models/chapter/EmbedNode.js';
-    import ErrorNode from '#lib/models/chapter/ErrorNode.js';
 
     import type Caret from '#lib/models/chapter/Caret.js';
     import type { CaretRange } from '#lib/models/chapter/Caret.js';
     import {
         caretRangeToIndexRange,
-        indexRangeToCaretRange,
     } from '#lib/models/chapter/Caret.js';
     import type WhatsAroundTheCaret from './CaretContext';
 
@@ -36,7 +27,13 @@
     import type { Accent, PasteContent } from './CaretContext';
     import { getCaret } from '../page/Contexts';
     import CaretView from './CaretView.svelte';
-    import Parser, { Reserved } from '#lib/models/chapter/Parser.js';
+    import {
+        getCaretContext as describeCaret,
+        commandMatches,
+        getPasteEdit,
+        getHistoryState,
+        withUndoState,
+    } from './Editing';
 
     const IDLE_TIME = 500;
 
@@ -489,133 +486,34 @@
         return caret;
     }
 
-    function atParagraphStart(): boolean {
-        if (
-            caretRange === undefined ||
-            caretRange.start.node !== caretRange.end.node ||
-            caretRange.start.index !== caretRange.end.index ||
-            !(caretRange.start.node instanceof TextNode)
-        )
-            return false;
-
-        const firstCaret = caretRange.start.node
-            .getFormatRoot(editedNode)
-            ?.getFirstCaret();
-        return (
-            firstCaret !== undefined &&
-            firstCaret.node === caretRange.start.node &&
-            firstCaret.index === caretRange.start.index
-        );
-    }
-
     function undo(): Edit {
-        // Grab the next state
-        let undoState = undoStack[undoPosition + 1];
-
-        // Restore the content of the chapter.
-        let node = parser(undoState.bookdown);
-
-        if (node === undefined || node instanceof ErrorNode) return;
-
-        // Restore the view
-        updateRoot(node);
-
-        // Save the undo.
-        save(node);
-
-        // Move the undo state down a position.
-        if (undoPosition < undoStack.length) undoPosition = undoPosition + 1;
-
-        // Return the original caret.
-        const range = indexRangeToCaretRange(node, undoState.range);
-        if (range === undefined) return;
-        return { root: node, range: range };
+        return restore(true);
     }
 
     function redo(): Edit {
-        // Grab the next state
-        let undoState = undoStack[undoPosition - 1];
+        return restore(false);
+    }
 
-        // Restore the content of the chapter.
-        let node = parser(undoState.bookdown);
+    /** Restore the previous (undo) or next (redo) state in the history, saving it. */
+    function restore(undo: boolean): Edit {
+        const restored = getHistoryState(undoStack, undoPosition, undo, parser);
+        if (restored === undefined) return;
 
-        if (node === undefined) return;
+        // Restore the view
+        updateRoot(restored.root);
 
-        updateRoot(node);
+        // Save the restored state.
+        save(restored.root);
 
-        // Move the undo state down a position.
-        if (undoPosition > 0) undoPosition = undoPosition - 1;
+        // Move to the restored position in the history.
+        undoPosition = restored.position;
 
-        // Return the original caret.
-        const range = indexRangeToCaretRange(node, undoState.range);
-        if (range === undefined) return;
-        return { root: node, range: range };
+        return { root: restored.root, range: restored.range };
     }
 
     function getCaretContext(): WhatsAroundTheCaret | undefined {
         if (caretRange === undefined) return undefined;
-
-        // Determine whether the range contains a list
-        const nodes = editedNode.getNodes();
-        let inside = false;
-        let includesList = false;
-        nodes.forEach((n) => {
-            if (caretRange === undefined) return;
-            if (n === caretRange.start.node) inside = true;
-            if (
-                inside &&
-                n.getClosestParentMatching(
-                    editedNode,
-                    (p) => p instanceof ListNode,
-                ) !== undefined
-            )
-                includesList = true;
-            if (n === caretRange.end.node) inside = false;
-        });
-
-        const parents = editedNode
-            .getParentsOf(caretRange.start.node)
-            ?.reverse() as BookishNode[];
-
-        return {
-            // We make a new range so that setCaretRange always causes a re-render
-            chapter: chapter,
-            range: { start: caretRange.start, end: caretRange.end },
-            start: caretRange.start,
-            end: caretRange.end,
-            isSelection:
-                caretRange.start.node !== caretRange.end.node ||
-                caretRange.start.index !== caretRange.end.index,
-            root: editedNode,
-            blocks: parents?.find((n) => n instanceof BlocksNode) as BlocksNode,
-            paragraph: parents?.find(
-                (n) => n instanceof ParagraphNode,
-            ) as ParagraphNode,
-            block: parents?.find((n) => n instanceof BlockNode) as BlockNode,
-            code: parents?.find((n) => n instanceof CodeNode) as CodeNode,
-            list: parents?.find((n) => n instanceof ListNode) as ListNode,
-            atom: parents?.find((n) => n instanceof AtomNode) as AtomNode<any>,
-            meta: parents?.find(
-                (n) => n instanceof MetadataNode,
-            ) as MetadataNode<FormatNode>,
-            includesList: includesList,
-            table: parents?.find((n) => n instanceof TableNode) as TableNode,
-            formatRoot:
-                caretRange.end.node instanceof TextNode ||
-                caretRange.end.node instanceof AtomNode
-                    ? caretRange.end.node.getFormatRoot(editedNode)
-                    : undefined,
-            startIsText: caretRange.start.node instanceof TextNode,
-            endIsText: caretRange.end.node instanceof TextNode,
-            startIsTextOrAtom:
-                caretRange.start.node instanceof TextNode ||
-                caretRange.start.node instanceof AtomNode ||
-                caretRange.start.node instanceof EmbedNode,
-            endIsTextOrAtom:
-                caretRange.end.node instanceof TextNode ||
-                caretRange.end.node instanceof AtomNode ||
-                caretRange.start.node instanceof EmbedNode,
-            atParagraphStart: atParagraphStart(),
+        return describeCaret(editedNode, caretRange, chapter, {
             undoStack: undoStack,
             undoPosition: undoPosition,
             undo: undo,
@@ -625,7 +523,7 @@
             handlePaste: handlePaste,
             setAccent,
             getAccent,
-        };
+        });
     }
 
     function setAccent(newAccent: Accent | undefined) {
@@ -665,24 +563,7 @@
         // Find a command that handles the event.
         const command = commands.find((command) => {
             // If the keystroke and caret position matches the command signature, execute the command and update the caret range.
-            if (
-                (command.press === undefined || command.press === press) &&
-                (command.shift === undefined ||
-                    command.shift === event.shiftKey) &&
-                (command.alt === undefined || command.alt === event.altKey) &&
-                (command.control === undefined ||
-                    command.control === (event.ctrlKey || event.metaKey)) &&
-                (command.key === undefined ||
-                    (Array.isArray(command.key) &&
-                        command.key.includes(event.key)) ||
-                    (command.key instanceof Function &&
-                        command.key(event.key)) ||
-                    command.key === event.key) &&
-                (command.code === undefined || command.code === event.code) &&
-                (command.active === true ||
-                    (command.active instanceof Function &&
-                        command.active.call(undefined, context, event.key)))
-            ) {
+            if (commandMatches(command, context, event, press)) {
                 // See if the command is handled
                 if (executeCommand(command, event.key, event.code)) {
                     event.preventDefault();
@@ -777,17 +658,20 @@
                         `Warning: immutability violation on ${command.description}`,
                     );
 
-                // Set the range to force a rerender, assuming something in the document changed.
-                caretRange = newRange;
-
                 // Save the copy in the undo stack if this isn't a navigation or selection state.
+                // Do this before updating the range, so the history remembers where the caret was before the edit.
                 if (
                     command.category !== 'navigation' &&
                     command.category !== 'selection' &&
-                    command.category !== 'history'
+                    command.category !== 'history' &&
+                    // Commands that don't change the document (like paste, which pastes later) have nothing to remember.
+                    root !== editedNode
                 ) {
                     saveEdit(root as RootNode, newRange, command);
                 }
+
+                // Set the range to force a rerender, assuming something in the document changed.
+                caretRange = newRange;
                 return true;
             } else {
                 ignoredInput = true;
@@ -808,37 +692,26 @@
         // Call the save callback.
         save(newRoot);
 
-        // Initialize a new history if we don't have one.
-        let newStack: UndoState[] = undoStack.length > 0 ? undoStack : [];
-
-        // If there's nothing on the stack, save the initial state before we add something to the stack.
-        if (undoStack.length === 0 && caretRange !== undefined) {
-            const currentRange = caretRangeToIndexRange(editedNode, caretRange);
-            if (currentRange !== undefined)
-                newStack = [
-                    {
-                        bookdown: editedNode.toBookdown(),
-                        command: undefined,
-                        range: currentRange,
-                    },
-                ];
-        }
+        // Remember the state before the edit and after it.
+        const before = {
+            bookdown: editedNode.toBookdown(),
+            range:
+                caretRange === undefined
+                    ? undefined
+                    : caretRangeToIndexRange(editedNode, caretRange),
+        };
+        const newTextRange = caretRangeToIndexRange(newRoot, newRange);
 
         // Change the chapter's AST.
         updateRoot(newRoot);
 
-        // Set the new undo stack, pre-pending the new command to the front.
-        const newTextRange = caretRangeToIndexRange(newRoot, newRange);
+        // Add the new state to the front of the history.
         if (newTextRange !== undefined)
-            undoStack = [
-                {
-                    bookdown: newRoot.toBookdown(),
-                    command: command,
-                    range: newTextRange,
-                    // If the undo position is beyond the front, clear everything before it, because we're changing history.
-                },
-                ...(undoPosition > 0 ? newStack.slice(undoPosition) : newStack),
-            ];
+            undoStack = withUndoState(undoStack, undoPosition, before, {
+                bookdown: newRoot.toBookdown(),
+                command: command,
+                range: newTextRange,
+            });
 
         // Set the undo position to the last index.
         undoPosition = 0;
@@ -940,75 +813,16 @@
 
     function handlePaste(
         context: WhatsAroundTheCaret,
-        text: PasteContent | BookishNode,
+        content: PasteContent | BookishNode,
         save: boolean,
-    ) {
-        // If we're pasting a node, see what will accept it.
-        if (text instanceof BookishNode)
-            return handlePasteNode(context, text, save);
-
-        if (text.plain === undefined) return undefined;
-
-        // Escape all reserved Bookdown characters.
-        const escaped = text.plain.replaceAll(Reserved, '\\$1');
-
-        const chapter =
-            // If we're pasting text into a paragraph node, then we parse it as a series of paragraphs.
-            context.block instanceof ParagraphNode && context.atom === undefined
-                ? Parser.parseChapter(undefined, escaped)
-                : // Otherwise parse as just a format node, replacing all text newlines with a space.
-                  Parser.parseFormat(undefined, escaped.replaceAll('\n', ' '));
-        const edit = handlePasteNode(context, chapter, save);
-        if (edit) return edit;
-        return undefined;
-    }
-
-    function handlePasteNode(
-        context: WhatsAroundTheCaret,
-        node: BookishNode,
-        save: boolean,
-    ) {
-        // Track revisions in these two variables.
-        let newRoot = context.root;
-        let newCaret = context.start;
-
-        // Is there any text to remove? Remove it first.
-        if (context.isSelection) {
-            const edit = newRoot.withRangeFormatted(context.range, undefined);
-            if (edit === undefined || !(edit.root instanceof ChapterNode))
-                return;
-            newRoot = edit.root;
-            newCaret = edit.range.start;
-        }
-
-        // Find the parents of the caret node, from nearest to furthest
-        const parents = context.root.getParentsOf(newCaret.node);
-        if (parents === undefined) return;
-
-        // Pop parents, nearest to farthest, searching for one that handles an insertion.
-        let edit = undefined;
-        let parent = undefined;
-        while (parents.length > 0) {
-            parent = parents.pop();
-            if (parent === undefined) break;
-            // It's critical that we insert a copy and not the node in case people copy multiple times. A node can only appear once in a tree.
-            edit = parent.withNodeInserted(newCaret, node.copy());
-            if (edit !== undefined) break;
-        }
-
-        // Insert the node at the caret.
-        if (parent !== undefined && edit !== undefined) {
-            const newChapter = context.root.withNodeReplaced(parent, edit.root);
-            if (newChapter === undefined) return;
-
-            if (save) {
-                // Set the range to force a rerender, assuming something in the document changed.
-                caretRange = edit.range;
-
-                // Save the copy in the undo stack if this isn't a navigation or selection state.
-                saveEdit(newChapter, edit.range);
-            } else return { root: newChapter, range: edit.range };
-        }
+    ): Edit {
+        const edit = getPasteEdit(context, content);
+        if (edit === undefined) return;
+        if (!save) return edit;
+        // Save before updating the range, so the history remembers where the caret was before the paste.
+        saveEdit(edit.root as RootNode, edit.range);
+        // Set the range to force a rerender, assuming something in the document changed.
+        caretRange = edit.range;
     }
 
     function toolbarIsFocused() {

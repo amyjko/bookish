@@ -3,7 +3,7 @@
     import Header from './Header.svelte';
     import Auth from '#lib/components/Auth.svelte';
     import { writable, type Writable } from 'svelte/store';
-    import { onMount, setContext } from 'svelte';
+    import { onMount, setContext, untrack } from 'svelte';
     import {
         CARET,
         BOOK,
@@ -15,7 +15,10 @@
         CHAPTERTEXT,
         type EditorsStore,
         EDITORS,
+        UNSAVED,
+        type UnsavedStore,
     } from '#lib/components/page/Contexts.js';
+    import UnsavedNotice from '#lib/components/page/UnsavedNotice.svelte';
     import type Book from '#lib/models/book/Book.js';
     import type Edition from '#lib/models/book/Edition.js';
     import type CaretState from '#lib/components/editor/CaretState.js';
@@ -26,6 +29,7 @@
         updateEdition,
     } from '#lib/models/CRUD.js';
     import { page } from '$app/state';
+    import { auth } from '#lib/models/Firebase.js';
     import Analytics from '#lib/components/page/Analytics.svelte';
     interface Props {
         children?: import('svelte').Snippet;
@@ -52,6 +56,30 @@
     // A global store for save feedback.
     let status = writable<BookSaveStatus>(BookSaveStatus.Saved);
     setContext<StatusStore>(STATUS, status);
+
+    // Text whose save was refused, kept for the author to copy.
+    let unsaved: UnsavedStore = writable(undefined);
+    setContext<UnsavedStore>(UNSAVED, unsaved);
+
+    // While saves are failing, the edits exist only in this page: ask before
+    // it closes.
+    // Set when the author chooses to discard what couldn't be saved, so the
+    // reload that follows doesn't ask them to confirm it again.
+    let discarding = false;
+    function discardAndReload() {
+        discarding = true;
+        location.reload();
+    }
+    $effect(() => {
+        if ($status !== BookSaveStatus.Error) return;
+        const warn = (event: BeforeUnloadEvent) => {
+            if (discarding) return;
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    });
 
     // A global store mapping user IDs to emails, a more human readable form of identity.
     let editors = writable<Map<string, string>>(new Map());
@@ -84,17 +112,119 @@
         }, 1000);
     }
 
-    /** Save whatever edition is stored. Also internal bookkeeping, not $state. */
+    /** The edition as last stored in Firestore: what the next save diffs
+     *  against. Internal bookkeeping, not $state. It only advances when a
+     *  save succeeds, so a failed save's changes are carried by the next. */
     let previousSavedEdition: Edition | undefined = undefined;
+    /** Whether an edition save is in flight, and whether another was asked
+     *  for meanwhile; saves never overlap, since each diffs against the last. */
+    let savingEdition = false;
+    let editionSaveRequested = false;
+    /** Failed saves retry with backoff, capped, until one succeeds. */
+    let editionRetry: NodeJS.Timeout | undefined = undefined;
+    let bookRetry: NodeJS.Timeout | undefined = undefined;
+    let editionFailures = 0;
+    let bookFailures = 0;
+    /** The book and edition save separately; show the worse of the two, so
+     *  one succeeding never hides the other failing. */
+    const saveStates = {
+        book: BookSaveStatus.Saved,
+        edition: BookSaveStatus.Saved,
+    };
+    const severity = [
+        BookSaveStatus.Saved,
+        BookSaveStatus.Changed,
+        BookSaveStatus.Saving,
+        BookSaveStatus.Error,
+    ];
+    function setStatus(which: 'book' | 'edition', value: BookSaveStatus) {
+        saveStates[which] = value;
+        status.set(
+            severity.indexOf(saveStates.book) >
+                severity.indexOf(saveStates.edition)
+                ? saveStates.book
+                : saveStates.edition,
+        );
+    }
+    const backoff = (failures: number) =>
+        Math.min(30000, 1000 * 2 ** Math.min(failures, 5));
+
+    /** Failures that retrying can't fix, such as access being revoked. */
+    const PERMANENT = [
+        'permission-denied',
+        'unauthenticated',
+        'invalid-argument',
+        'failed-precondition',
+        'not-found',
+    ];
+    const isPermanent = (error: unknown) =>
+        PERMANENT.includes(String((error as { code?: unknown })?.code ?? ''));
+
     /**
-     * Note whether the update was due to us storing the revised edition from the
-     * database so that we don't get in an infinite loop of saving.
+     * Editions whose saves were refused outright, so they aren't sent again.
+     * Firestore rolls back a refused write, which arrives as a snapshot; without
+     * this, each rollback would trigger another refused save, forever.
      */
+    const refused = new Set<string>();
+    function fingerprint(edition: Edition) {
+        return JSON.stringify(
+            [edition.toObject(), edition.chapters.map((c) => c.text)],
+            (_, value) =>
+                value !== null &&
+                typeof value === 'object' &&
+                'path' in value &&
+                'id' in value
+                    ? value.path
+                    : value,
+        );
+    }
+
+    /**
+     * Whether the signed-in person has any role on this book that lets them
+     * save it. Readers of a book they can't edit change nothing, and their
+     * saves would only be refused, so they never attempt one. (If who's signed
+     * in isn't known yet, let the rules decide.)
+     */
+    function maySave(edition: Edition | undefined) {
+        const uid = auth?.currentUser?.uid;
+        if (uid === undefined || $book === undefined) return true;
+        return (
+            $book.uids.includes(uid) ||
+            $book.editions.some(
+                (info) =>
+                    info.editionuids.includes(uid) ||
+                    info.chapteruids.includes(uid),
+            ) ||
+            (edition !== undefined &&
+                (edition.uids.includes(uid) ||
+                    edition.getChapterUIDS().includes(uid)))
+        );
+    }
+
     async function saveEdition() {
         if ($edition === undefined) return;
+        if (!maySave($edition)) {
+            previousSavedEdition = $edition;
+            setStatus('edition', BookSaveStatus.Saved);
+            return;
+        }
+        if (savingEdition) {
+            editionSaveRequested = true;
+            return;
+        }
+        clearTimeout(editionRetry);
 
+        // Save the edition as it is now; edits made while this save is in
+        // flight are saved by the next.
+        const saving = $edition;
+
+        // Don't resend an edition whose save was already refused.
+        if (refused.size > 0 && refused.has(fingerprint(saving))) {
+            setStatus('edition', BookSaveStatus.Error);
+            return;
+        }
         const previousDocID = previousSavedEdition?.getEditionRef()?.id;
-        const newDocID = $edition.getEditionRef()?.id;
+        const newDocID = saving.getEditionRef()?.id;
 
         // If there's a book, and there's an edition but no previous doc, or we're updating the same doc,
         // update the edition.
@@ -105,81 +235,140 @@
                     previousDocID !== undefined &&
                     newDocID === previousDocID))
         ) {
-            status.set(BookSaveStatus.Saving);
+            savingEdition = true;
+            setStatus('edition', BookSaveStatus.Saving);
             try {
                 // Get the chapter refs from the updated edition
                 const newChapterRefs = await updateEdition(
                     $book,
                     previousSavedEdition,
-                    $edition,
+                    saving,
                 );
 
-                // If we succeeded, update all of the chapters with the new chapter references, if there are any.
-                let revisedEdition = $edition;
-                for (const [id, ref] of newChapterRefs) {
-                    const chap = revisedEdition.chapters.find(
-                        (chapter) => chapter.id === id,
-                    );
-                    if (chap && chap.ref === undefined) {
-                        revisedEdition = revisedEdition.withRevisedChapter(
-                            chap,
-                            chap.withRef(ref),
+                // New chapters now have documents; record their refs.
+                const withRefs = (revised: Edition) => {
+                    for (const [id, ref] of newChapterRefs) {
+                        const chap = revised.chapters.find(
+                            (chapter) => chapter.id === id,
                         );
+                        if (chap && chap.ref === undefined)
+                            revised = revised.withRevisedChapter(
+                                chap,
+                                chap.withRef(ref),
+                            );
                     }
-                }
-                // Set the edition after we save it, since things like chapter refs can change for new chapters.
-                edition.set(revisedEdition);
+                    return revised;
+                };
+                const saved = withRefs(saving);
+                previousSavedEdition = saved;
+                editionFailures = 0;
+                refused.clear();
+                unsaved.set(undefined);
 
-                status.set(BookSaveStatus.Saved);
+                // Set the edition after we save it, since things like chapter refs can change for new chapters.
+                const current = $edition;
+                const edited = current !== saving;
+                const revised = edited ? withRefs(current) : saved;
+                if (revised !== current) edition.set(revised);
+
+                setStatus(
+                    'edition',
+                    edited || editionSaveRequested
+                        ? BookSaveStatus.Changed
+                        : BookSaveStatus.Saved,
+                );
             } catch (error) {
                 console.error(error);
-                status.set(BookSaveStatus.Error);
+                setStatus('edition', BookSaveStatus.Error);
+                // Retry failures that might pass, like a dropped connection;
+                // remember refusals, which won't, so they aren't resent.
+                if (isPermanent(error)) {
+                    refused.add(fingerprint(saving));
+                    // Keep what couldn't be saved, so the author can copy it.
+                    // Only edits made since a known save can be lost.
+                    const lost = (
+                        previousSavedEdition === undefined
+                            ? []
+                            : saving.chapters
+                    )
+                        .filter(
+                            (chapter) =>
+                                chapter.text !== null &&
+                                chapter.text !==
+                                    previousSavedEdition?.getChapter(chapter.id)
+                                        ?.text,
+                        )
+                        .map((chapter) => ({
+                            title: chapter.getTitle(),
+                            text: chapter.text ?? '',
+                        }));
+                    if (lost.length > 0) unsaved.set({ chapters: lost });
+                } else {
+                    editionFailures++;
+                    editionRetry = setTimeout(
+                        saveEdition,
+                        backoff(editionFailures),
+                    );
+                }
             } finally {
-                previousSavedEdition = $edition;
+                savingEdition = false;
+                if (editionSaveRequested) {
+                    editionSaveRequested = false;
+                    editionTimer = debounce(editionTimer, saveEdition);
+                }
             }
         }
     }
 
     async function saveBook() {
+        if ($book && !maySave($edition)) {
+            setStatus('book', BookSaveStatus.Saved);
+            return;
+        }
         if ($book) {
-            status.set(BookSaveStatus.Saving);
+            clearTimeout(bookRetry);
+            setStatus('book', BookSaveStatus.Saving);
             try {
-                updateBook($book);
-                status.set(BookSaveStatus.Saved);
+                await updateBook($book);
+                bookFailures = 0;
+                setStatus('book', BookSaveStatus.Saved);
             } catch (error) {
-                console.log(error);
-                status.set(BookSaveStatus.Error);
+                console.error(error);
+                setStatus('book', BookSaveStatus.Error);
+                if (!isPermanent(error)) {
+                    bookFailures++;
+                    bookRetry = setTimeout(saveBook, backoff(bookFailures));
+                }
             }
         }
     }
 
     function scheduleSave() {
         if ($edition === undefined) return;
-        // If this is the latest edition, update the book's metadata to reflect the changes.
+        // If this is the latest edition, keep the book's copy of its metadata
+        // in sync. Compare with the book itself rather than the last saved
+        // edition, which doesn't exist until the first save completes, so an
+        // edit made right after opening a book would never reach the book.
+        const cover = $edition.getImage('cover') ?? null;
         if (
             $book &&
             $edition.isLatestEdition($book) &&
-            previousSavedEdition &&
-            previousSavedEdition.getEditionRef()?.id ===
-                $edition.getEditionRef()?.id &&
-            (previousSavedEdition.getTitle() !== $edition.getTitle() ||
-                previousSavedEdition.getImage('cover') !==
-                    $edition.getImage('cover') ||
-                previousSavedEdition.getAuthors().join() !==
-                    $edition.getAuthors().join() ||
-                previousSavedEdition.getDescription() !==
-                    $edition.getDescription())
+            ($book.title !== $edition.getTitle() ||
+                ($book.cover ?? null) !== cover ||
+                $book.authors.join() !== $edition.getAuthors().join() ||
+                $book.description !== $edition.getDescription())
         ) {
             book.set(
                 $book
                     .withTitle($edition.getTitle())
-                    .withCover($edition.getImage('cover') ?? null)
+                    .withCover(cover)
                     .withAuthors($edition.getAuthors())
                     .withDescription($edition.getDescription()),
             );
         }
 
-        status.set(BookSaveStatus.Changed);
+        // While saves are being refused, keep saying so until one succeeds.
+        if (refused.size === 0) setStatus('edition', BookSaveStatus.Changed);
         editionTimer = debounce(editionTimer, saveEdition);
     }
 
@@ -215,12 +404,16 @@
     // When the edition changes, update the book and debounce a save.
     $effect(() => {
         // If the changed edition is different from the previously saved one, schedule a save.
-        if ($edition && $edition !== previousSavedEdition) scheduleSave();
+        // Untracked: scheduleSave reads and writes the book store, which
+        // would otherwise make this effect re-run itself forever whenever
+        // the edition's title, cover, authors, or description change.
+        if ($edition && $edition !== previousSavedEdition)
+            untrack(scheduleSave);
     });
     // When the book changes, debounce a save.
     $effect(() => {
         if ($book) {
-            status.set(BookSaveStatus.Changed);
+            setStatus('book', BookSaveStatus.Changed);
             bookTimer = debounce(bookTimer, saveBook);
         }
     });
@@ -234,6 +427,7 @@
         {#if page.route.id !== null && !page.route.id.startsWith('/[bookid]/[[editionid=edition]]')}
             <Header print={page.route.id.endsWith('/print')} />
         {/if}
+        <UnsavedNotice reload={discardAndReload} />
         {@render children?.()}
         <Footer />
     </Auth>
@@ -241,7 +435,7 @@
 
 <style>
     /* Custom fonts for app */
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700&display=block');
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700&family=Noto+Serif:ital,wght@0,400;1,400&display=block');
 
     .bookish-app {
         display: flex;
@@ -283,7 +477,9 @@
         --app-border-color: #353535;
         --app-font-color-inverted: #000000;
         --app-muted-color: #a9a9a9;
-        --app-error-color: rgb(80, 8, 8);
+        /* Light enough to read as text on the dark background, and to carry
+           the dark (inverted) text of the Not saved chip. */
+        --app-error-color: rgb(255, 107, 107);
         --app-chrome-background: rgb(46, 46, 46);
     }
 

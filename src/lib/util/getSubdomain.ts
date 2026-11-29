@@ -1,7 +1,10 @@
 export function getSubdomain() {
     if (typeof window === 'undefined') return undefined;
     // Determine if there's a subdomain.
-    const hostParts = window.location.hostname.split('.');
+    const hostname = window.location.hostname;
+    // IP addresses have dots, but no subdomains.
+    if (/^[0-9.]+$/.test(hostname) || hostname.includes(':')) return undefined;
+    const hostParts = hostname.split('.');
     const firstPart = hostParts[0];
     const secondPart = hostParts[1];
     return secondPart === undefined || /^(localhost|bookish)$/.test(firstPart)

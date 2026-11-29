@@ -25,7 +25,7 @@ export default class FootnoteNode extends AtomNode<FormatNode> {
         return this.getMeta().toText();
     }
     toBookdown(): string {
-        return `{${this.getMeta().toBookdown()}}`;
+        return `{${this.getMeta().toBookdown('}')}}`;
     }
     toHTML(): string {
         return `(${this.getMeta().toHTML()})`;

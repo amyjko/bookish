@@ -106,10 +106,14 @@ export function isEditionEditable(): boolean {
         book !== undefined &&
         auth !== undefined &&
         auth.user !== null &&
-        (edition.isEditor(auth.user.uid) ||
-            book.isEditor(auth.user.uid) ||
-            edition.isChapterEditor(auth.user.uid))
+        (edition.isEditor(auth.user.uid) || book.isEditor(auth.user.uid))
     );
+}
+
+/** References are shared by every chapter, so chapter editors may edit them
+ *  too, along with edition and book editors. */
+export function canEditReferences(): boolean {
+    return isEditionEditable() || isEditionPartiallyEditable();
 }
 
 export function isEditionPartiallyEditable(): boolean {
@@ -153,6 +157,15 @@ export function getStatus() {
     return getContext<StatusStore>(STATUS);
 }
 
+/** Text whose save was refused (for example, because access was revoked),
+ *  kept so the author can copy it before leaving. */
+export type UnsavedChanges = { chapters: { title: string; text: string }[] };
+export const UNSAVED = Symbol('unsaved');
+export type UnsavedStore = Writable<UnsavedChanges | undefined>;
+export function getUnsaved() {
+    return getContext<UnsavedStore | undefined>(UNSAVED);
+}
+
 export const EDITORS = Symbol('editors');
 export type EditorsStore = Writable<Map<string, string>>;
 export function getEditors() {
@@ -171,7 +184,9 @@ export async function lease(
         // Loaded here rather than at the top so bound books, which never
         // lease, don't load Firebase. See FirebaseAvailable.ts.
         const { updateLock } = await import('../../models/CRUD');
-        await updateLock(edition, auth.user.uid, contentID, lock);
+        // Someone else may hold the lease; only record it locally if we got it.
+        const held = await updateLock(edition, auth.user.uid, contentID, lock);
+        if (lock && !held) return false;
         const latestEdition = get(editionStore);
         const latestAuth = get(authStore);
         if (latestEdition && latestAuth && latestAuth.user) {

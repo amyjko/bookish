@@ -1,32 +1,26 @@
 <script lang="ts">
+    /** A reader page that can't show a book, styled as a title page. */
+    import TitlePage from '#lib/components/page/TitlePage.svelte';
+    import type { Snippet } from 'svelte';
+
     interface Props {
-        children?: import('svelte').Snippet;
+        title?: string;
+        error?: boolean;
+        children?: Snippet;
     }
 
-    let { children }: Props = $props();
+    let { title = 'No book here', error = false, children }: Props = $props();
 </script>
 
-<section>
-    <h1>Oops</h1>
+<svelte:head><title>{title}</title></svelte:head>
 
-    <p>{@render children?.()}</p>
-</section>
+<TitlePage {title} {error}>
+    {#if children}{@render children()}{:else}There’s no book at this address.
+        Check the link and try again.{/if}
+    {#snippet actions()}<a href="/">Go to bookish.press</a>{/snippet}
+</TitlePage>
 
 <style>
-    /* Custom fonts for app */
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;700&display=swap');
-
-    section {
-        position: fixed;
-        top: 25;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 20em;
-        font-family: 'Outfit', sans-serif;
-        font-size: x-large;
-    }
-
-    :global(a) {
-        color: black;
-    }
+    /* Reader error pages have no book theme to load fonts. */
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&family=Noto+Serif:ital,wght@0,400;1,400&display=swap');
 </style>

@@ -88,25 +88,19 @@ export default class ListNode extends BlockNode {
     }
 
     toBookdown(level: number = 1): string {
-        return this.isNumbered()
-            ? this.#items
-                  .map(
-                      (item, number) =>
-                          (item instanceof ListNode
-                              ? ''
-                              : number + 1 + '.'.repeat(level) + ' ') +
-                          item.toBookdown(level + 1),
-                  )
-                  .join('\n')
-            : this.#items
-                  .map(
-                      (item) =>
-                          (item instanceof ListNode
-                              ? ''
-                              : '*'.repeat(level) + ' ') +
-                          item.toBookdown(level + 1),
-                  )
-                  .join('\n');
+        // Number items, but not nested lists, which number their own.
+        let number = 0;
+        return this.#items
+            .map((item) =>
+                item instanceof ListNode
+                    ? item.toBookdown(level + 1)
+                    : (this.isNumbered()
+                          ? ++number + '.'.repeat(level)
+                          : '*'.repeat(level)) +
+                      ' ' +
+                      item.toBookdown(),
+            )
+            .join('\n');
     }
 
     toHTML(): string {

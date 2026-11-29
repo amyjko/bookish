@@ -12,6 +12,12 @@ import path from 'path';
 import os from 'os';
 import fs from 'fs';
 import sharp from 'sharp';
+import {
+    collaboratorsFrom,
+    isEmail,
+    isSubdomain,
+    isUIDList,
+} from './validate.js';
 
 initializeApp();
 
@@ -79,24 +85,17 @@ async function collaboratorsOf(uid: string): Promise<Set<string>> {
     const shared = new Map(
         [...editing.docs, ...reading.docs].map((book) => [book.id, book]),
     );
-    const collaborators = new Set<string>([uid]);
-    const add = (ids: unknown) => {
-        if (Array.isArray(ids))
-            for (const id of ids)
-                if (typeof id === 'string') collaborators.add(id);
-    };
-    await Promise.all(
-        [...shared.values()].map(async (book) => {
-            add(book.data().uids);
-            add(book.data().readuids);
-            const editions = await book.ref.collection('editions').get();
-            for (const edition of editions.docs) {
-                add(edition.data().uids);
-                add(edition.data().chapteruids);
-            }
-        }),
+    return collaboratorsFrom(
+        uid,
+        await Promise.all(
+            [...shared.values()].map(async (book) => ({
+                book: book.data(),
+                editions: (
+                    await book.ref.collection('editions').get()
+                ).docs.map((edition) => edition.data()),
+            })),
+        ),
     );
-    return collaborators;
 }
 
 function requireUser(auth: { uid: string } | undefined): string {
@@ -116,11 +115,7 @@ export const getUserEmailsGen2 = onCall<
 >(async ({ data, auth }) => {
     const caller = requireUser(auth);
     const uids = data?.uids;
-    if (
-        !Array.isArray(uids) ||
-        uids.length > 100 ||
-        !uids.every((uid) => typeof uid === 'string')
-    )
+    if (!isUIDList(uids))
         throw new HttpsError(
             'invalid-argument',
             'Expected up to 100 user IDs.',
@@ -151,11 +146,7 @@ export const createUserWithEmailGen2 = onCall<
 >(async ({ data, auth }) => {
     const caller = requireUser(auth);
     const email = data?.email;
-    if (
-        typeof email !== 'string' ||
-        email.length > 320 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    )
+    if (!isEmail(email))
         throw new HttpsError('invalid-argument', 'Expected an email address.');
 
     const books = getFirestore().collection('books');
@@ -182,6 +173,26 @@ export const createUserWithEmailGen2 = onCall<
         console.log(error);
         return null;
     }
+});
+
+/**
+ * Whether a subdomain is free for a book to claim. Drafts are readable only
+ * by their collaborators, so the client can't check this itself.
+ */
+export const isSubdomainAvailableGen2 = onCall<
+    { domain: string },
+    Promise<{ available: boolean }>
+>(async ({ data, auth }) => {
+    requireUser(auth);
+    const domain = data?.domain;
+    if (!isSubdomain(domain))
+        throw new HttpsError('invalid-argument', 'Expected a subdomain.');
+    const matches = await getFirestore()
+        .collection('books')
+        .where('domain', '==', domain)
+        .limit(1)
+        .get();
+    return { available: matches.empty };
 });
 
 export const backupGen2 = onSchedule('every 24 hours', async (event) => {

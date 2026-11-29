@@ -13,6 +13,18 @@ async function loadStorage() {
     return storage === undefined ? undefined : { storage, ...api };
 }
 
+/**
+ * The name to store an uploaded file under: the file's name with a unique suffix
+ * before its extension, so uploads with the same name don't collide.
+ */
+export function getUploadName(fileName: string, unique: string) {
+    // The extension is whatever follows the last dot, unless the dot starts the name (as in .hidden).
+    const dot = fileName.lastIndexOf('.');
+    const name = dot > 0 ? fileName.substring(0, dot) : fileName;
+    const extension = dot > 0 ? fileName.substring(dot + 1) : '';
+    return `${name}-${unique}${extension.length > 0 ? `.${extension}` : ''}`;
+}
+
 export type Image = {
     url: string;
     thumb: string;
@@ -104,16 +116,18 @@ export default class BookMedia {
         // https://[firebase-domain]/v0/b/[projectid].appspot.com/o/images%2F[bookID]%2F[imagename]?alt=media
         // And we want
         // https://[firebase-domain]/v0/b/[projectid].appspot.com/o/images%2F[bookID]%2Fthumbnails%2F[imagename]?alt=media
+        // Find the book ID as a path segment in the object path, so a book ID that happens to
+        // appear elsewhere in the URL (such as the project ID) isn't mistaken for it.
         const bookID = this.book.getID();
-        const bookIDIndex = url.indexOf(bookID);
-        return bookIDIndex >= 0
-            ? `${url.substring(
-                  0,
-                  bookIDIndex,
-              )}${bookID}%2Fthumbnails${url.substring(
-                  bookIDIndex + bookID.length,
-              )}`
-            : url;
+        for (const separator of ['%2F', '/']) {
+            const segment = `${separator}${bookID}${separator}`;
+            const index = url.indexOf(segment);
+            if (index >= 0) {
+                const end = index + separator.length + bookID.length;
+                return `${url.substring(0, end)}${separator}thumbnails${url.substring(end)}`;
+            }
+        }
+        return url;
     }
 
     async getThumbnailURL(
@@ -166,11 +180,8 @@ export default class BookMedia {
     ) {
         const { storage, ref, uploadBytes, getDownloadURL } = firebase;
 
-        // Get the extension if there is one.
-        const [name, extension] = file.name.split('.');
-
         // We use the file name given, but append a unique string to avoid collisions.
-        const imageName = `${name}-${crypto.randomUUID()}.${extension ?? ''}`;
+        const imageName = getUploadName(file.name, crypto.randomUUID());
         // The canonical path format for Bookish images in the store is image/{bookid}/{imageid}
         // where {bookid} is the Firestore document ID of the book being edited and {imageid} is just a random id.
         const imageRef = ref(storage, `${this.getImagePath()}/${imageName}`);

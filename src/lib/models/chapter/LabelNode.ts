@@ -29,9 +29,11 @@ export default class LabelNode extends AtomNode<string> {
         const id = this.getMeta();
         const nextText = format?.getNextTextOrAtom(this)?.toBookdown();
 
-        // The trailing space after enables parsing. The error placeholder handles invalid empty label IDs.
+        // A label's ID ends at the first character that isn't a letter, so
+        // separate it from letters that follow with a space. The error
+        // placeholder handles invalid empty label IDs.
         return `:${id === '' ? ERROR_PLACEHOLDER : id}${
-            nextText?.startsWith(' ') ? '' : ' '
+            /^[a-z]/i.test(nextText ?? '') ? ' ' : ''
         }`;
     }
 

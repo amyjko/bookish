@@ -1,17 +1,24 @@
 rules_version = '2';
+// Tested in src/tests/rules.emu.test.ts (npm run test:emu). Change both together.
 service firebase.storage {
   match /b/{bucket}/o {
     match /images/{bookID}/{images=**} {
 
-      function bookEditionIsEditable(uid) {
+      function collaborates(uid) {
         let book = firestore.get(/databases/(default)/documents/books/$(bookID));
-        return uid in book.data.uids || uid in book.data.readuids;
+        return uid in book.data.uids || uid in book.data.get('readuids', []);
       }
 
-      // Allow anyone to read any image
-      allow read: if true
-      // Allow users to modify them if they have permissions to edit the book or its editions.
-      allow write: if request != null && request.auth != null && bookEditionIsEditable(request.auth.uid)
+      // Images are public: published books embed them by URL.
+      allow read: if true;
+
+      // Book collaborators can add, replace, and remove a book's images.
+      // Uploads must be images under 20MB. (Thumbnails are written by the
+      // createThumbnail function, which bypasses these rules.)
+      allow create, update: if request.auth != null && collaborates(request.auth.uid) &&
+        request.resource.contentType.matches('image/.*') &&
+        request.resource.size < 20 * 1024 * 1024;
+      allow delete: if request.auth != null && collaborates(request.auth.uid);
     }
   }
 }
