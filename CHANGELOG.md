@@ -32,16 +32,16 @@ A hardening release: about 800 new tests (from about 215 to about 1,000), and fi
 - Converting a formatted list to paragraphs no longer duplicates the formatted text.
 - Option+E types an acute accent, and the accent commands' descriptions are correct.
 - Model details:
-  - edition ordinal labels ("4th", "11th");
-  - word counts and reading times;
-  - the search index's context;
-  - upload file names with several dots;
-  - reference IDs, and references that differed only by URL;
-  - thumbnail URLs;
-  - moving a chapter that doesn't exist;
-  - short APA reference arrays;
-  - renaming a chapter that links to itself;
-  - `Book` sorting its caller's array in place.
+    - edition ordinal labels ("4th", "11th");
+    - word counts and reading times;
+    - the search index's context;
+    - upload file names with several dots;
+    - reference IDs, and references that differed only by URL;
+    - thumbnail URLs;
+    - moving a chapter that doesn't exist;
+    - short APA reference arrays;
+    - renaming a chapter that links to itself;
+    - `Book` sorting its caller's array in place.
 
 ### Pages and messages
 
@@ -55,30 +55,30 @@ A hardening release: about 800 new tests (from about 215 to about 1,000), and fi
 ## Changed
 
 - **For bookish-press users:** parsing and rendering changes that apps built on the package may notice. None of these change how the six published books render; all 180 of their pages were compared before and after.
-  - Symbol uses are now nodes in the chapter tree: `SymbolNode` inline, and `SymbolBlockNode` for lines of symbols whose definitions are blocks. They were previously expanded into text before parsing.
-  - Symbols are no longer expanded inside code, link text and URLs, embed URLs, citations, or definition phrases.
-  - Only lines made entirely of dashes are rules; `- text` is a paragraph.
-  - `%` comment lines are kept as comments, and appear in the editor.
-  - `CommentNode.toHTML` returns nothing, so copied HTML leaves comments out.
-  - `FormatNode.toText` no longer puts spaces where formatting or escapes split a word.
-  - Tables in `toHTML` close their rows.
-  - New components: `TitlePage` and `UnsavedNotice`.
+    - Symbol uses are now nodes in the chapter tree: `SymbolNode` inline, and `SymbolBlockNode` for lines of symbols whose definitions are blocks. They were previously expanded into text before parsing.
+    - Symbols are no longer expanded inside code, link text and URLs, embed URLs, citations, or definition phrases.
+    - Only lines made entirely of dashes are rules; `- text` is a paragraph.
+    - `%` comment lines are kept as comments, and appear in the editor.
+    - `CommentNode.toHTML` returns nothing, so copied HTML leaves comments out.
+    - `FormatNode.toText` no longer puts spaces where formatting or escapes split a word.
+    - Tables in `toHTML` close their rows.
+    - New components: `TitlePage` and `UnsavedNotice`.
 - Removed from `CRUD.ts`: `publish()`, which called a Cloud Function that no longer exists, and `getBookIDWithSubdomain()`. Checking whether a subdomain is free now uses a new `isSubdomainAvailableGen2` Cloud Function, since the client can no longer see others' drafts. Looking up a book by subdomain uses queries the new rules allow.
 - Testing:
-  - A new emulator project (`npm run test:emu`) tests the security rules as every kind of user, what CRUD writes, the reader's server load, and the Firebase behaviors Bookish relies on.
-  - New Playwright tests cover a book's lifecycle, permissions, and revoked access.
-  - CI runs the emulator tests, gates unit coverage, and pins the emulator cache to the locked firebase-tools version.
-  - A weekly canary runs the Firebase-dependent tests against the newest Firebase packages and emulators.
+    - A new emulator project (`npm run test:emu`) tests the security rules as every kind of user, what CRUD writes, the reader's server load, and the Firebase behaviors Bookish relies on.
+    - New Playwright tests cover a book's lifecycle, permissions, and revoked access.
+    - CI runs the emulator tests, gates unit coverage, and pins the emulator cache to the locked firebase-tools version.
+    - A weekly canary runs the Firebase-dependent tests against the newest Firebase packages and emulators.
 
 ## Deploying
 
 - Deploy everything together with `npm run stage`, which deploys hosting, rules, and functions, then the same with `npm run release`.
-  - The new Firestore and Storage rules reject the old client's subdomain lookup.
-  - The new client needs `isSubdomainAvailableGen2`.
+    - The new Firestore and Storage rules reject the old client's subdomain lookup.
+    - The new client needs `isSubdomainAvailableGen2`.
 - After deploying to dev, check these:
-  - a stranger opening an unpublished book sees "A private draft";
-  - setting a subdomain works;
-  - a chapter editor can save their chapter.
+    - a stranger opening an unpublished book sees "A private draft";
+    - setting a subdomain works;
+    - a chapter editor can save their chapter.
 - Watch for missing-index errors on the subdomain queries; the emulator doesn't enforce indexes.
 
 # 0.11.2 - 2026-11-14
