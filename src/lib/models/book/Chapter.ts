@@ -435,14 +435,24 @@ export default class Chapter {
 
                 word = word.toLowerCase();
 
+                // Index possessives under the word they belong to
+                // (children’s, students’ → children, students), and drop
+                // apostrophes that are really closing quotes (‘hello’).
+                const possessive =
+                    word.match(/^(.+?)['\u2019]s$/u) ??
+                    word.match(/^(.+s)['\u2019]$/u);
+                if (possessive) word = possessive[1];
+                else word = word.replace(/^['\u2019]+|['\u2019]+$/gu, '');
+
                 // Should we include?
                 // • It shouldn't be a common word
-                // • It shouldn't have an apostrophe
+                // • It shouldn't be a contraction (they’re, aren’t); names
+                //   with apostrophes, like D’Ignazio, are fine
                 // • It should be longer than two letters
                 // • It shouldn't end in 'ly'
                 if (
                     !commonWords.has(word) &&
-                    word.indexOf('\u2019') < 0 &&
+                    !/['\u2019](t|re|ll|ve|d|m)$/u.test(word) &&
                     word.length > 2 &&
                     word.substring(word.length - 2, word.length) !== 'ly'
                 ) {

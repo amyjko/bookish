@@ -34,6 +34,7 @@ A hardening release: about 800 new tests (from about 215 to about 1,000), and fi
 - Model details:
     - edition ordinal labels ("4th", "11th");
     - word counts and reading times;
+    - the book index: contractions are no longer split into fragments like "didn", accented names are indexed whole, and possessives ("children’s"), quoted words (‘hello’), and names like D’Ignazio are indexed;
     - the search index's context;
     - upload file names with several dots;
     - reference IDs, and references that differed only by URL;
