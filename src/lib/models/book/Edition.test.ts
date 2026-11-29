@@ -466,6 +466,9 @@ test('the book index handles words named like built-in object properties', () =>
         chapter.withText('A constructor’s toString, and a constructor.'),
     );
     const index = revised.getBookIndex();
-    expect([...index.constructor]).toEqual(['chapter1']);
-    expect([...index.tostring]).toEqual(['chapter1']);
+    // Look up by variable: TypeScript, like JavaScript, thinks
+    // index.constructor is Object's.
+    const chaptersWith = (word: string) => [...index[word]];
+    expect(chaptersWith('constructor')).toEqual(['chapter1']);
+    expect(chaptersWith('tostring')).toEqual(['chapter1']);
 });
