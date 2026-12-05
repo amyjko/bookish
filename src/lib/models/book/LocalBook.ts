@@ -53,7 +53,10 @@ export function readLocalEdition(specPath: string): LocalBook {
                     `${issue.path.length === 0 ? 'book.json' : issue.path.join('.')}: ${issue.message}`,
             ),
         };
-    const edition = result.data;
+    // The schema has no defaults or transforms, so a valid book.json is its own
+    // parse result; keep it as written, in its author's key order, so bound
+    // books don't change just because they were validated.
+    const edition = json as LocalEdition;
 
     const chaptersPath = path.join(path.dirname(specPath), 'chapters');
     if (!existsSync(chaptersPath))

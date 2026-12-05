@@ -51,6 +51,8 @@ describe('readLocalEdition', () => {
         const result = readLocalEdition(spec);
         expect(result.errors).toEqual([]);
         expect(result.edition?.title).toBe('A Book');
+        // As written, not reordered to the schema's order.
+        expect(JSON.stringify(result.edition)).toBe(JSON.stringify(book));
         expect([...result.chapters]).toEqual([
             ['one', 'First.'],
             ['two', 'Second.'],
