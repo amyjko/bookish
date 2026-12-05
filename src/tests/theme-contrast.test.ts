@@ -3,7 +3,8 @@ import * as Themes from '#lib/models/book/Theme.js';
 import type ThemeColors from '#lib/models/book/ThemeColors.js';
 
 /**
- * The default dark themes must keep text readable (#375): WCAG AA asks for a
+ * The default themes must keep text readable in light and dark mode (#375,
+ * #406): WCAG AA asks for a
  * contrast ratio of at least 4.5:1 for body-size text. Each of these colors is
  * used as text on the page background and inside blocks (captions, code,
  * lists, links in callouts), so check both backgrounds.
@@ -41,17 +42,22 @@ test('contrast matches WCAG’s published examples', () => {
     expect(contrast('#767676', '#FFFFFF')).toBeCloseTo(4.54, 2);
 });
 
-const darkThemes = Object.entries(Themes).flatMap(([name, theme]) =>
-    theme && typeof theme === 'object' && 'dark' in theme && theme.dark
-        ? [[name, theme.dark as ThemeColors] as const]
-        : [],
-);
-
-test('every default theme has a dark mode to check', () => {
-    expect(darkThemes.length).toBeGreaterThanOrEqual(6);
+const modes = Object.entries(Themes).flatMap(([name, theme]) => {
+    const { light, dark } = theme as {
+        light?: ThemeColors;
+        dark?: ThemeColors;
+    };
+    return [
+        ...(light ? [[`${name} light`, light] as const] : []),
+        ...(dark ? [[`${name} dark`, dark] as const] : []),
+    ];
 });
 
-test.each(darkThemes)('%s dark text meets WCAG AA', (_, colors) => {
+test('every default theme has light and dark modes to check', () => {
+    expect(modes.length).toBeGreaterThanOrEqual(12);
+});
+
+test.each(modes)('%s text meets WCAG AA', (_, colors) => {
     const failures = TEXT_COLORS.flatMap((fg) =>
         BACKGROUNDS.flatMap((bg) => {
             const ratio = contrast(colors[fg], colors[bg]);
