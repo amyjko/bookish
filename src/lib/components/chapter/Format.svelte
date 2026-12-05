@@ -9,7 +9,9 @@
     import SymbolNode from '#lib/models/chapter/SymbolNode.js';
     import LinkNode from '#lib/models/chapter/LinkNode.js';
     import TextNode from '#lib/models/chapter/TextNode.js';
+    import ErrorNode from '#lib/models/chapter/ErrorNode.js';
     import Problem from './Problem.svelte';
+    import ErrorMessage from './ErrorMessage.svelte';
 
     import Citations from './Citations.svelte';
     import Definition from './Definition.svelte';
@@ -80,7 +82,11 @@
                 node={segment}
             />{:else if segment instanceof FormatNode}<Format
                 node={segment}
-            />{:else}<Problem>Unknown segment type node={segment}</Problem
+            />{:else if segment instanceof ErrorNode}<ErrorMessage
+                node={segment}
+            />{:else}<Problem
+                >Unknown segment type {(segment as object).constructor
+                    .name}</Problem
             >{/if}{/each}</svelte:element
 >
 

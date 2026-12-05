@@ -5,6 +5,7 @@
 ## Fixed
 
 - Choosing an image for a chapter's header or body crashed the editor once a book had more than one uploaded image. The image chooser sorted the book's image list in place while rendering, which Svelte 5 forbids (`state_unsafe_mutation`). It now sorts a copy.
+- Formatting that's never closed, like `*bold` with no closing `*`, and links missing their `|` or `]`, showed "Unknown segment type node=[object Object]" instead of saying what was wrong. They now show the parser's message, such as "Error: Unclosed *" ([#383](https://github.com/amyjko/bookish/issues/383)).
 
 # 0.12.0 - 2026-11-28
 
