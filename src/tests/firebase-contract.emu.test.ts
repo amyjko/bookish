@@ -139,13 +139,25 @@ describe('Firestore', () => {
     });
 
     test('setDoc replaces a whole document', async () => {
-        // CRUD.updateEdition and updateBook rely on setDoc dropping fields
-        // that the model no longer has.
+        // CRUD.updateEdition (for the edition document) and updateBook rely
+        // on setDoc dropping fields that the model no longer has.
         const path = `books/${bookID}/editions/${bookID}edition/chapters/scratch`;
         await setDoc(doc(asOwner.db, path), { text: 'a', extra: true });
         await setDoc(doc(asOwner.db, path), { text: 'b' });
         expect((await getDoc(doc(asOwner.db, path))).data()).toEqual({
             text: 'b',
+        });
+    });
+
+    test('setDoc with merge keeps the fields it does not name', async () => {
+        // CRUD.updateEdition saves chapter text this way, so a text save
+        // leaves the chapter document's editors (uids) as they are.
+        const path = `books/${bookID}/editions/${bookID}edition/chapters/merged`;
+        await setDoc(doc(asOwner.db, path), { text: 'a', uids: ['x'] });
+        await setDoc(doc(asOwner.db, path), { text: 'b' }, { merge: true });
+        expect((await getDoc(doc(asOwner.db, path))).data()).toEqual({
+            text: 'b',
+            uids: ['x'],
         });
     });
 

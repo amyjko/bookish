@@ -1,5 +1,22 @@
 # bookish changelog
 
+# Unreleased
+
+Read **Deploying** before releasing.
+
+## Fixed
+
+- Chapter editors could write any chapter of an edition, not just their own: the database rules only checked that they edited _some_ chapter, and left the rest to the editor's interface ([#372](https://github.com/amyjko/bookish/issues/372)). Each chapter document now carries its editors, and the rules check them. Chapter editors also can no longer change who edits a chapter; only edition editors and book owners can, which is all the rules ever allowed.
+
+## Deploying
+
+The new rules read each chapter document's editors, which existing chapter documents don't have yet. In order:
+
+1. Deploy everything but the rules, so chapter documents get their editors from now on. `npm run stage` and `npm run release` deploy the rules too, so instead, for each project: `firebase use <dev|prod>`, copy its `.env`, `npm run deploy:ssr -- <project>`, then `firebase deploy --except firestore:rules`.
+2. Run `node scripts/backfill-chapter-uids.js dev --dry-run`, then without `--dry-run`, and the same for `prod`. It should end with no problems reported.
+3. Deploy the rules, to dev, then to prod: `firebase deploy --only firestore:rules`.
+4. A day later, run the backfill on prod again. An edition editor's tab still running the old app saves chapter text by replacing the whole document, which drops its editors; the backfill restores them.
+
 # 0.12.1 - 2026-12-05
 
 Readable default themes, clearer parse errors, and a fix for the editor crashing when choosing an image.

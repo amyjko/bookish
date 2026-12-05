@@ -331,6 +331,8 @@ export async function seedBook(
     for (const chapter of options.chapters)
         await putDoc(`${editionPath}/chapters/${chapter.id}`, {
             text: S(chapter.text),
+            // Each chapter document carries its editors, for the rules.
+            uids: ARR(...(chapter.uids ?? [uid]).map(S)),
         });
 
     await putDoc(editionPath, {

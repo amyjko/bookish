@@ -94,7 +94,7 @@ describe('createBook', () => {
         const chapters = edition?.chapters as { ref: string }[];
         expect(chapters).toHaveLength(1);
         // The chapter's text document exists and its ref was persisted.
-        expect(await readDoc(chapters[0].ref)).toEqual({ text: '' });
+        expect(await readDoc(chapters[0].ref)).toEqual({ text: '', uids: [] });
     });
 });
 
@@ -122,8 +122,53 @@ describe('updateEdition', () => {
         const path = `${editionPathFor(bookID)}/chapters`;
         expect(await readDoc(`${path}/one`)).toEqual({
             text: 'First, revised.',
+            uids: [owner.uid],
         });
-        expect(await readDoc(`${path}/two`)).toEqual({ text: 'Second.' });
+        expect(await readDoc(`${path}/two`)).toEqual({
+            text: 'Second.',
+            uids: [owner.uid],
+        });
+    });
+
+    test('copies a chapter’s editors to its document, for the rules', async () => {
+        const { book, edition } = await load(bookID);
+        const two = edition.getChapter('two')!;
+        const revised = edition.withRevisedChapter(
+            two,
+            two.withEditors([owner.uid, 'someone']),
+        );
+        await updateEdition(book, edition, revised);
+        expect(await readDoc(`${editionPathFor(bookID)}/chapters/two`)).toEqual(
+            { text: 'Second.', uids: [owner.uid, 'someone'] },
+        );
+    });
+
+    // #372: the rules refuse chapter editors' writes to other chapters, so a
+    // save with nothing to compare against must not rewrite those.
+    test('a chapter editor’s first save writes only their chapter', async () => {
+        const shared = `crud${unique()}`;
+        await seedBook(owner.uid, shared, {
+            chapters: [
+                {
+                    id: 'mine',
+                    title: 'Mine',
+                    text: 'Mine.',
+                    uids: [owner.uid, editor.uid],
+                },
+                { id: 'theirs', title: 'Theirs', text: 'Theirs.' },
+            ],
+        });
+        await signInAs(editor);
+        const { book, edition } = await load(shared);
+        const mine = edition.getChapter('mine')!;
+        const revised = edition.withRevisedChapter(
+            mine,
+            mine.withText('Mine, revised.'),
+        );
+        await updateEdition(book, undefined, revised);
+        const path = `${editionPathFor(shared)}/chapters`;
+        expect((await readDoc(`${path}/mine`))?.text).toBe('Mine, revised.');
+        expect((await readDoc(`${path}/theirs`))?.text).toBe('Theirs.');
     });
 
     test('creates documents for new chapters and returns their refs', async () => {
@@ -132,7 +177,7 @@ describe('updateEdition', () => {
         const refs = await updateEdition(book, edition, added);
         expect(refs.size).toBe(1);
         const [, ref] = [...refs][0];
-        expect(await readDoc(ref.path)).toEqual({ text: '' });
+        expect(await readDoc(ref.path)).toEqual({ text: '', uids: [] });
         const saved = await readDoc(editionPathFor(bookID));
         expect(saved?.chapters).toHaveLength(3);
     });

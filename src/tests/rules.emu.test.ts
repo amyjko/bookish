@@ -383,11 +383,80 @@ describe('editions', () => {
 });
 
 describe('chapters', () => {
-    test('chapter editors can edit chapter text', async () => {
+    test('chapter editors can edit the text of their chapter', async () => {
+        // The app saves text by merging, which leaves the editors alone.
         await allowed(
+            setDoc(
+                chapter(asChapterEditor, draftEdition, 'one'),
+                { text: 'Revised.' },
+                { merge: true },
+            ),
+        );
+    });
+
+    // #372: rules used to let any chapter editor edit any chapter.
+    test('chapter editors cannot edit chapters they are not editors of', async () => {
+        await denied(
+            setDoc(
+                chapter(asChapterEditor, draftEdition, 'two'),
+                { text: 'Hijacked.' },
+                { merge: true },
+            ),
+        );
+    });
+
+    test('chapter editors cannot change who edits their chapter', async () => {
+        await denied(
+            updateDoc(chapter(asChapterEditor, draftEdition, 'one'), {
+                uids: [owner.uid, chapterEditor.uid, stranger.uid],
+            }),
+        );
+        // Nor drop the editors by replacing the whole document.
+        await denied(
             setDoc(chapter(asChapterEditor, draftEdition, 'one'), {
                 text: 'Revised.',
             }),
+        );
+    });
+
+    test('naming yourself in the edition’s chapter list grants no chapter', async () => {
+        // Rules can't stop a chapter editor rewriting the edition's chapters
+        // list, but the editors listed there don't guard the text.
+        const current = await readDoc(draftEdition);
+        const chapters = (current?.chapters as { uids: string[] }[]).map(
+            (c) => ({ ...c, uids: [...c.uids, chapterEditor.uid] }),
+        );
+        await allowed(
+            updateDoc(edition(asChapterEditor, draftEdition), { chapters }),
+        );
+        await denied(
+            setDoc(
+                chapter(asChapterEditor, draftEdition, 'two'),
+                { text: 'Hijacked.' },
+                { merge: true },
+            ),
+        );
+    });
+
+    test('edition editors can edit any chapter and change its editors', async () => {
+        await allowed(
+            setDoc(
+                chapter(asEditor, draftEdition, 'two'),
+                { text: 'Edited.' },
+                { merge: true },
+            ),
+        );
+        await allowed(
+            updateDoc(chapter(asEditor, draftEdition, 'two'), {
+                uids: [owner.uid, chapterEditor.uid],
+            }),
+        );
+        await allowed(
+            setDoc(
+                chapter(asChapterEditor, draftEdition, 'two'),
+                { text: 'Now mine.' },
+                { merge: true },
+            ),
         );
     });
 
