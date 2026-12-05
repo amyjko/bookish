@@ -142,7 +142,8 @@ for (const doc of existing)
 for (const chapter of CHAPTERS)
     await db
         .doc(`books/${BOOK_ID}/editions/${EDITION_ID}/chapters/${chapter.id}`)
-        .set({ text: withImageURLs(chapter.text) });
+        // Each chapter document carries its editors, for the Firestore rules.
+        .set({ text: withImageURLs(chapter.text), uids: [OWNER_UID] });
 say(`Wrote ${CHAPTERS.length} chapters.`);
 
 const editionPath = `books/${BOOK_ID}/editions/${EDITION_ID}`;

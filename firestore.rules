@@ -87,7 +87,11 @@ service cloud.firestore {
 
         // Edition editors can edit the edition. Chapter editors save chapter
         // metadata and leases through the edition document too, but can't
-        // change who may edit it. Changing publication takes a publisher.
+        // change who may edit it. (Rules can't check which entry of the
+        // chapters list a chapter editor changed, so they could still retitle
+        // another chapter; but its editors there don't grant access, because
+        // chapter text is guarded by the uids on each chapter document.)
+        // Changing publication takes a publisher.
         allow update: if
           (editsEdition(resource.data) ||
             (editsSomeChapter(resource.data) && !changed().hasAny(['uids', 'chapteruids', 'bookRef']))) &&
@@ -95,12 +99,17 @@ service cloud.firestore {
 
         match /chapters/{chapter} {
 
-          // This is not entirely right: anyone with any chapter-level permission
-          // can edit any chapter of the edition. This relies on the front end to
-          // enforce chapter level permissions; the only way to make it precise
-          // would be to denormalize permissions onto each chapter document.
+          // Anyone with any chapter-level permission, for reading.
           function editsChapters(editionDoc) {
             return editsSomeChapter(editionDoc) || editsEdition(editionDoc);
+          }
+
+          // Each chapter document carries its own editors in `uids`, a copy of
+          // the edition's chapters[i].uids, because rules can't find a chapter
+          // in the edition's chapters list. Only edition editors (and book
+          // owners) change who may edit a chapter.
+          function editsThisChapter() {
+            return signedIn() && request.auth.uid in resource.data.get('uids', []);
           }
 
           // Chapter text is public once its edition is published; until then,
@@ -109,8 +118,10 @@ service cloud.firestore {
           // Only edition editors can create or delete chapters.
           allow create: if editsEdition(getEdition());
           allow delete: if editsEdition(getEdition());
-          // Chapters can be edited by anyone with chapter, edition, or book permissions.
-          allow update: if editsChapters(getEdition());
+          // Edition editors can edit any chapter; a chapter's own editors can
+          // edit its text, but not who edits it.
+          allow update: if editsEdition(getEdition()) ||
+            (editsThisChapter() && !changed().hasAny(['uids']));
         }
       }
     }

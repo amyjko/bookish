@@ -461,8 +461,9 @@
         {#if editable || isEditionPartiallyEditable()}
             <PageHeader id="editors">Editors</PageHeader>
             <Instructions {editable}
-                >These authors can edit this chapter. Add an email here to
-                provide chapter-level edit permissions.</Instructions
+                >These authors can edit this chapter. {#if isEditionEditable()}Add
+                    an email here to provide chapter-level edit permissions.{:else}Only
+                    the edition's editors can change who edits it.{/if}</Instructions
             >
 
             <Permissions
@@ -471,7 +472,7 @@
                     new Set([...$edition.uids, ...($book ? $book.uids : [])]),
                 )}
                 atleastone={false}
-                writable={isChapterEditable()}
+                writable={isEditionEditable()}
                 change={(uids) =>
                     setChapter(edition, chapter, chapter.withEditors(uids))}
             />

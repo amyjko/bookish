@@ -260,8 +260,10 @@ async function upload(bookID, localEdition, chapters, images) {
             revisedText = revisedText.replace(imageName, url);
 
         // Create the chapter document
+        // (Its editors, matching chapterEntry.uids below, are for the rules.)
         const chapterDoc = await db.collection(chaptersPath).add({
             text,
+            uids: [],
         });
 
         // Augment the local edition with the chapter reference

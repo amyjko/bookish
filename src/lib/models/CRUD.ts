@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import Edition from './book/Edition';
+import type Chapter from './book/Chapter';
 import type { EditionSpecification } from './book/Edition';
 import Book, { type EditionInfo } from './book/Book';
 import type { BookSpecification } from './book/Book';
@@ -438,6 +439,12 @@ export async function updateLock(
  * Persists the edition in the database, creating and deleting chapters as necessary.
  * returns a map of DocumentReferences for new chapters so they can be persisted client side.
  */
+/** Whether two lists hold the same strings, in any order. */
+function sameMembers(a: string[], b: string[]) {
+    const set = new Set(a);
+    return a.length === b.length && b.every((x) => set.has(x));
+}
+
 export async function updateEdition(
     book: Book,
     previousEdition: Edition | undefined,
@@ -451,6 +458,16 @@ export async function updateEdition(
 
     const newChapterRefs = new Map<string, DocumentReference>();
 
+    // Only write chapters this user may edit, as the rules require: book
+    // owners and edition editors may write any chapter, a chapter's editors
+    // only theirs. Text in other chapters can't have been edited here, but a
+    // save with no previous edition to compare with would otherwise rewrite it.
+    const uid = auth?.currentUser?.uid;
+    const editsEveryChapter =
+        uid !== undefined && (newEdition.isEditor(uid) || book.isEditor(uid));
+    const mayEdit = (chapter: Chapter) =>
+        editsEveryChapter || (uid !== undefined && chapter.isEditor(uid));
+
     // Create any new chapters that aren't in the current edition, and update text if it changed.
     for (const newChapter of newEdition.chapters) {
         if (newChapter.ref === undefined) {
@@ -461,8 +478,9 @@ export async function updateEdition(
                     editionPath(newEdition.bookRef.id, editionRef.id),
                     'chapters',
                 ),
-                // If the new chapter has null text, set it to empty string
-                { text: newChapter.text ?? '' },
+                // If the new chapter has null text, set it to empty string.
+                // Its editors are copied here for the Firestore rules.
+                { text: newChapter.text ?? '', uids: newChapter.uids },
             );
 
             // Add the ref of the new chapter to the revised chapter.
@@ -474,19 +492,32 @@ export async function updateEdition(
             // Map the chapter ref to it's id.
             newChapterRefs.set(newChapter.id, newChapterRef);
         }
-        // If we have a previous version, did the text change? If so, update it.
+        // Skip chapters this user can't edit.
+        else if (!mayEdit(newChapter)) continue;
+        // If we have a previous version, did the text or the chapter's editors
+        // change? If so, update them. Merge, so that a text save leaves the
+        // document's editors as they are: the rules only let chapter editors
+        // save text, not change who edits.
         else {
             const previousChapter =
                 previousEdition === undefined
                     ? undefined
                     : previousEdition.getChapterByRef(newChapter.ref);
+            const changes: { text?: string; uids?: string[] } = {};
+            // A null chapter text means that we haven't loaded it yet from the
+            // database, so we only set it if it's not null.
             if (
-                // A null chapter text means that we haven't loaded it yet from the database, so we
-                // only set it if it's not null.
                 newChapter.text !== null &&
                 (previousChapter === undefined ||
                     newChapter.text !== previousChapter.text)
-            ) {
+            )
+                changes.text = newChapter.text;
+            if (
+                previousChapter !== undefined &&
+                !sameMembers(previousChapter.uids, newChapter.uids)
+            )
+                changes.uids = newChapter.uids;
+            if (Object.keys(changes).length > 0)
                 await setDoc(
                     doc(
                         db,
@@ -494,9 +525,9 @@ export async function updateEdition(
                         'chapters',
                         newChapter.ref.id,
                     ),
-                    { text: newChapter.text },
+                    changes,
+                    { merge: true },
                 );
-            }
         }
     }
 
