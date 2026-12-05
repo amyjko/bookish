@@ -8,7 +8,7 @@
  * books don't need.
  */
 import * as z from 'zod';
-import { LocalEditionSchema } from './EditionSchema';
+import { LocalEditionSchema } from './EditionSchema.js';
 
 const Schema = z.toJSONSchema(LocalEditionSchema, {
     target: 'draft-7',
