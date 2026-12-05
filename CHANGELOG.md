@@ -1,11 +1,14 @@
 # bookish changelog
 
-# Unreleased
+# 0.12.1 - 2026-12-05
+
+Readable default themes, clearer parse errors, and a fix for the editor crashing when choosing an image.
 
 ## Changed
 
 - The default themes' dark modes now meet WCAG AA contrast (4.5:1) for text on the page and in blocks: muted text such as captions, code comments, list bullets and numbers, and links. Each color keeps its hue and is only lightened as much as needed. Books that already chose a theme keep their stored colors; books without a theme, and themes chosen from now on, get the new ones ([#375](https://github.com/amyjko/bookish/issues/375)).
 - The same goes for light modes: muted text (#9AA1A7, 2.6:1 on white) and the Tech, Human, Sketchy, Bookish, and Critical link and bullet colors are darkened just enough to reach 4.5:1. Sketchy's gold links become a deeper gold, since no light gold is readable on white ([#406](https://github.com/amyjko/bookish/issues/406)).
+- Dependencies: SvelteKit 3.5, Svelte 5.60, Vite 8.4.1, and patch updates.
 
 ## Fixed
 
