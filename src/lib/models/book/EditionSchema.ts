@@ -142,9 +142,9 @@ export const DefinitionSchema = z.strictObject({
 
 /**
  * A chapter as book.json describes it. Like the schema before it, other keys
- * are allowed (bound books' example data carries platform fields).
+ * are allowed, and kept (bound books' example data carries platform fields).
  */
-export const LocalChapterSchema = z.object({
+export const LocalChapterSchema = z.looseObject({
     id: z.string().regex(/^[a-zA-Z0-9]+$/, 'must be letters and digits only'),
     title: z.string(),
     image: Embed,
@@ -156,7 +156,8 @@ export const LocalChapterSchema = z.object({
 });
 
 /** A chapter as bookish.press stores it in its edition. */
-export const PlatformChapterSchema = LocalChapterSchema.extend({
+export const PlatformChapterSchema = z.strictObject({
+    ...LocalChapterSchema.shape,
     authors: z.array(z.string()),
     numbered: z.boolean(),
     forthcoming: z.boolean(),
