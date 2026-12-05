@@ -65,12 +65,12 @@ export const BookishTheme = {
 
         // Foreground colors
         paragraphColor: '#000000',
-        mutedColor: '#9AA1A7',
+        mutedColor: '#6C747C',
         highlightColor: '#E8AF22',
         commentColor: '#257F31',
         errorColor: '#721C24',
         linkColor: '#1B499C',
-        bulletColor: '#EB2C27',
+        bulletColor: '#E31A15',
     },
     dark: {
         // Background colors;
@@ -153,7 +153,7 @@ export const SeriousTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#000000',
-        mutedColor: '#9AA1A7',
+        mutedColor: '#6C747C',
         highlightColor: '#bb4242',
         commentColor: '#257F31',
         errorColor: '#721C24',
@@ -241,12 +241,12 @@ export const TechTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#000000',
-        mutedColor: '#9AA1A7',
+        mutedColor: '#6C747C',
         highlightColor: '#6480ff',
         commentColor: '#257F31',
         errorColor: '#721C24',
-        linkColor: '#6480ff',
-        bulletColor: '#6480ff',
+        linkColor: '#4063FF',
+        bulletColor: '#4063FF',
     },
     dark: {
         // Background colors;
@@ -329,12 +329,12 @@ export const HumanTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#000000',
-        mutedColor: '#9AA1A7',
+        mutedColor: '#6C747C',
         highlightColor: '#3b92e4',
         commentColor: '#257F31',
         errorColor: '#721C24',
-        linkColor: '#3b92e4',
-        bulletColor: '#3b92e4',
+        linkColor: '#1C75C9',
+        bulletColor: '#1C75C9',
     },
     dark: {
         // Background colors;
@@ -417,12 +417,12 @@ export const SketchyTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#000000',
-        mutedColor: '#9AA1A7',
+        mutedColor: '#6C747C',
         highlightColor: '#dbb13e',
         commentColor: '#257F31',
         errorColor: '#721C24',
-        linkColor: '#dbb13e',
-        bulletColor: '#dbb13e',
+        linkColor: '#8E6F1B',
+        bulletColor: '#8E6F1B',
     },
     dark: {
         // Background colors;
@@ -509,12 +509,12 @@ export const CriticalTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#000000',
-        mutedColor: '#9AA1A7',
+        mutedColor: '#6C747C',
         highlightColor: '#E8AF22',
         commentColor: '#257F31',
         errorColor: '#721C24',
         linkColor: '#1B499C',
-        bulletColor: '#EB2C27',
+        bulletColor: '#E31A15',
     },
     dark: {
         // Background colors;
