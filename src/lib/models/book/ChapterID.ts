@@ -1,14 +1,5 @@
-export type ChapterIDKey =
-    | 'references'
-    | 'search'
-    | 'media'
-    | 'index'
-    | 'glossary'
-    | 'unknown'
-    | 'cover';
-
-export type TOCHeaderKey =
-    'chapters' | 'acknowledgements' | 'license' | 'print' | 'epub' | 'citation';
+import type { ChapterIDKey } from './EditionSchema';
+export type { ChapterIDKey, TOCHeaderKey } from './EditionSchema';
 
 const ChapterIDs: Record<string, ChapterIDKey> = {
     TableOfContentsID: 'cover',

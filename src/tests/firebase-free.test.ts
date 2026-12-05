@@ -7,6 +7,9 @@ import ts from 'typescript';
 // Firebase SDK or the modules that wrap it. Doing so put most of Firebase into
 // every book's JavaScript. Load them with a dynamic import() instead; see
 // src/lib/models/FirebaseAvailable.ts.
+//
+// Likewise zod, which only validates book.json files (EditionSchema.ts):
+// import its types with `import type`.
 
 const lib = path.resolve('src/lib');
 const entry = path.join(lib, 'index.js');
@@ -71,7 +74,7 @@ function runtimeImports(file: string): string[] {
     return specifiers;
 }
 
-test('the package entry never statically loads Firebase', () => {
+test('the package entry never statically loads Firebase or zod', () => {
     const via = new Map<string, string | undefined>([[entry, undefined]]);
     const queue = [entry];
     const problems: string[] = [];
@@ -85,7 +88,7 @@ test('the package entry never statically loads Firebase', () => {
     while (queue.length > 0) {
         const file = queue.shift()!;
         for (const specifier of runtimeImports(file)) {
-            if (/^@?firebase(\/|$)/.test(specifier)) {
+            if (/^(@?firebase|zod)(\/|$)/.test(specifier)) {
                 problems.push(`${chain(file)} imports ${specifier}`);
                 continue;
             }
