@@ -31,7 +31,7 @@ Chapter permissions enforced by the database, one schema for every edition, and 
 
 The new rules read each chapter document's editors, which existing chapter documents don't have yet. In order:
 
-1. Deploy everything but the rules, so chapter documents get their editors from now on. `npm run stage` and `npm run release` deploy the rules too, so instead, for each project: `firebase use <dev|prod>`, copy its `.env`, `npm run deploy:ssr -- <project>`, then `firebase deploy --except firestore:rules`.
+1. Deploy everything but the rules, so chapter documents get their editors from now on. `npm run stage` and `npm run release` deploy the rules too, so instead, for each project: `firebase use <dev|prod>`, copy its `.env`, `npm run deploy:ssr -- <project>`, then `firebase deploy --only hosting,functions,storage,firestore:indexes`. (`--except firestore:rules` still deploys the rules, as of firebase-tools 15.38.)
 2. Run `node scripts/backfill-chapter-uids.js dev --dry-run`, then without `--dry-run`, and the same for `prod`. It should end with no problems reported.
 3. Deploy the rules, to dev, then to prod: `firebase deploy --only firestore:rules`.
 4. A day later, run the backfill on prod again. An edition editor's tab still running the old app saves chapter text by replacing the whole document, which drops its editors; the backfill restores them.
