@@ -84,12 +84,12 @@ export const BookishTheme = {
 
         // Foreground colors
         paragraphColor: '#DADADA',
-        mutedColor: '#666666',
+        mutedColor: '#9C9C9C',
         highlightColor: '#c5a248',
-        commentColor: '#1c4722',
+        commentColor: '#45AF54',
         errorColor: '#F8D7DA',
         linkColor: '#73a3fa',
-        bulletColor: '#721C24',
+        bulletColor: '#E07F88',
     },
 
     // Fonts
@@ -172,12 +172,12 @@ export const SeriousTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#DADADA',
-        mutedColor: '#666666',
+        mutedColor: '#9C9C9C',
         highlightColor: '#b36363',
-        commentColor: '#1c4722',
+        commentColor: '#45AF54',
         errorColor: '#F8D7DA',
-        linkColor: '#b36363',
-        bulletColor: '#b36363',
+        linkColor: '#C78C8C',
+        bulletColor: '#C78C8C',
     },
 
     // Fonts
@@ -260,12 +260,12 @@ export const TechTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#DADADA',
-        mutedColor: '#959595',
+        mutedColor: '#9B9B9B',
         highlightColor: '#7589e6',
         commentColor: '#2bb33e',
         errorColor: '#F8D7DA',
-        linkColor: '#7589e6',
-        bulletColor: '#7589e6',
+        linkColor: '#8496E9',
+        bulletColor: '#8496E9',
     },
 
     // Fonts
@@ -348,12 +348,12 @@ export const HumanTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#DADADA',
-        mutedColor: '#666666',
+        mutedColor: '#9C9C9C',
         highlightColor: '#2b8ae3',
-        commentColor: '#1c4722',
+        commentColor: '#45AF54',
         errorColor: '#F8D7DA',
-        linkColor: '#2b8ae3',
-        bulletColor: '#2b8ae3',
+        linkColor: '#54A0E8',
+        bulletColor: '#54A0E8',
     },
 
     // Fonts
@@ -436,12 +436,12 @@ export const SketchyTheme: Theme = {
 
         // Foreground colors
         paragraphColor: '#DADADA',
-        mutedColor: '#666666',
+        mutedColor: '#9C9C9C',
         highlightColor: '#9c7e2c',
-        commentColor: '#1c4722',
+        commentColor: '#45AF54',
         errorColor: '#F8D7DA',
-        linkColor: '#9c7e2c',
-        bulletColor: '#9c7e2c',
+        linkColor: '#BA9634',
+        bulletColor: '#BA9634',
     },
 
     // Fonts
@@ -530,10 +530,10 @@ export const CriticalTheme: Theme = {
         paragraphColor: '#DADADA',
         mutedColor: '#CCCCCC',
         highlightColor: '#5c4d28',
-        commentColor: '#1c4722',
+        commentColor: '#45AF54',
         errorColor: '#F8D7DA',
         linkColor: '#73a3fa',
-        bulletColor: '#721C24',
+        bulletColor: '#E07F88',
     },
 
     // Fonts

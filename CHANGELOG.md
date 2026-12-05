@@ -2,6 +2,10 @@
 
 # Unreleased
 
+## Changed
+
+- The default themes' dark modes now meet WCAG AA contrast (4.5:1) for text on the page and in blocks: muted text such as captions, code comments, list bullets and numbers, and links. Each color keeps its hue and is only lightened as much as needed. Books that already chose a theme keep their stored colors; books without a theme, and themes chosen from now on, get the new ones ([#375](https://github.com/amyjko/bookish/issues/375)).
+
 ## Fixed
 
 - Choosing an image for a chapter's header or body crashed the editor once a book had more than one uploaded image. The image chooser sorted the book's image list in place while rendering, which Svelte 5 forbids (`state_unsafe_mutation`). It now sorts a copy.
