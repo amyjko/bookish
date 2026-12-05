@@ -10,10 +10,22 @@ Read **Deploying** before releasing.
 - Themes in book.json are now checked: a misspelled or unknown theme setting, such as `linkColour`, is an error instead of being silently ignored ([#310](https://github.com/amyjko/bookish/issues/310)).
 - `Schema` is no longer exported from the package entry (`bookish-press`), so that bound books don't load zod. Import it from `bookish-press/Schema`.
 
+## Added
+
+- `bookish-press/LocalBook`: `readLocalEdition(path)` reads a book.json and its chapters/ folder, checks them, and returns the edition, each chapter's text, and a list of problems. bookish-reader and `scripts/import.js` now share it instead of each checking books their own way ([#377](https://github.com/amyjko/bookish/issues/377)).
+- `ajv` and `ajv-formats` are no longer dependencies.
+
 ## Fixed
 
 - Chapter editors could write any chapter of an edition, not just their own: the database rules only checked that they edited _some_ chapter, and left the rest to the editor's interface ([#372](https://github.com/amyjko/bookish/issues/372)). Each chapter document now carries its editors, and the rules check them. Chapter editors also can no longer change who edits a chapter; only edition editors and book owners can, which is all the rules ever allowed.
 - References whose year is a number, such as `58`, lost their year when shown.
+- `scripts/import.js`:
+  - It read the book from the path it was given, but checked a different one.
+  - It uploaded chapter text without its image URLs.
+  - It never set images' download tokens.
+  - It replaced only the first mention of each image.
+  - It refused books with no images/ folder.
+  - It cleared each chapter's editors but kept the edition's list of them. Imported chapters, and the edition, now start with no chapter editors.
 
 ## Deploying
 

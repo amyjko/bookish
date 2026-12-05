@@ -183,7 +183,7 @@ describe('PlatformEditionSchema', () => {
     });
 });
 
-/** bookish-press/Schema, compiled the way bookish-reader validates books. */
+/** bookish-press/Schema, compiled the way bookish-reader 0.6 and earlier validated books. */
 const validate = (() => {
     const ajv = new Ajv({
         strictTuples: false,

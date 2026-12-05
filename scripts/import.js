@@ -1,326 +1,235 @@
 /**
- * This script imports a book from a given GitHub repository into a given book ID in production.
+ * Import a local book (a folder with book.json, chapters/, and images/) into
+ * the latest edition of an existing book on bookish.press, in production.
+ * This replaces that edition's chapters and images.
+ *
+ * usage: node scripts/import.js [path-to-book] [bookID]
  */
-import admin from 'firebase-admin';
-import { readdirSync, readFileSync, existsSync } from 'fs';
-import { join } from 'path';
-import AjvModule from 'ajv';
-import addFormatsModule from 'ajv-formats';
-import Schema from 'bookish-press/Schema';
+import { cert, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { styleText } from 'node:util';
+import { readLocalEdition } from 'bookish-press/LocalBook';
+import {
+    PlatformEditionSchema,
+    toPlatformEdition,
+} from 'bookish-press/EditionSchema';
 
 const log = console.log;
 
+/** @param {unknown} err */
 function exit(err) {
     console.log(`𐄂 ${styleText('red', String(err))}`);
     process.exit(1);
 }
 
-/** Report a problem without stopping; callers decide whether to continue. */
+/** @param {string} message */
 function error(message) {
     console.log(`𐄂 ${styleText('red', message)}`);
 }
 
+/** @param {string} message */
 function success(message) {
     console.log(`✓ ${styleText('green', message)}`);
 }
 
-// There must be exactly four arguments.
-if (process.argv.length !== 4) {
-    log('usage: node import.js [path-to-book] [bookID]');
-    exit("You can get your book's ID from the URL of table of contents page");
+/**
+ * Replace each @symbol not preceded by a backslash with its definition, since
+ * the web app doesn't support symbols.
+ * @param {string} text
+ * @param {Record<string, string> | undefined} symbols
+ */
+export function substituteSymbols(text, symbols) {
+    for (const [symbol, definition] of Object.entries(symbols ?? {}))
+        text = text.replace(
+            new RegExp('([^\\\\])@' + symbol + '\\b', 'g'),
+            (_, before) => before + definition,
+        );
+    return text;
 }
 
-const bookPath = process.argv[2];
-
-const result = getBook(bookPath);
-
-if (result === undefined)
-    exit("The book wasn't valid. Check the errors above.");
-
-const [book, chapterTexts, images] = result;
-
-success(
-    `Okay, I received ${chapterTexts.size} chapters spanning ${Array.from(
-        chapterTexts.values(),
-    ).reduce((count, text) => text.split(' ').length + count, 0)} words and ${
-        images.length
-    } images`,
-);
-
-await upload(process.argv[3], book, chapterTexts, images);
+/**
+ * Replace every mention of each local image name with its uploaded URL.
+ * @param {string} text
+ * @param {Map<string, string>} urls Image file names to URLs
+ */
+export function replaceImageNames(text, urls) {
+    for (const [name, url] of urls) text = text.split(name).join(url);
+    return text;
+}
 
 /**
- * Given a book path to a local directory, return [ book, text, images ], where:
- * - book is the book.json object
- * - text is a Map of chapter IDs to chapter text
- * - images is a list of image paths
- * If there are errors, missing chapters, or missing images, returns undefined. */
-function getBook(path) {
-    if (!existsSync(bookPath)) {
+ * Make a book.json into the edition bookish.press will store, with uploaded
+ * image URLs in place of local names, and check it. Chapter references
+ * (`ref`) and the book reference are added by the caller.
+ * @param {import('bookish-press/EditionSchema').LocalEdition} local
+ * @param {Map<string, string>} urls
+ * @param {{ uids?: string[], gtagid?: string | null }} remote The edition being replaced
+ */
+export function toImportedEdition(local, urls, remote) {
+    const edition = toPlatformEdition(local, remote);
+    for (const [key, embed] of Object.entries(edition.images))
+        if (typeof embed === 'string')
+            edition.images[/** @type {keyof typeof edition.images} */ (key)] =
+                replaceImageNames(embed, urls);
+    for (const chapter of edition.chapters)
+        if (chapter.image !== null)
+            chapter.image = replaceImageNames(chapter.image, urls);
+    return PlatformEditionSchema.parse(edition);
+}
+
+/**
+ * Read and check the book at the given folder.
+ * @param {string} bookPath
+ */
+export function getBook(bookPath) {
+    if (!existsSync(bookPath))
         exit("Hm, the path you gave to your book doesn't seem to exist.");
-    }
 
-    success("Yay! We found your book folder. Let's look inside.");
+    const { edition, chapters, errors } = readLocalEdition(
+        path.join(bookPath, 'book.json'),
+    );
+    for (const problem of errors) error(problem);
+    if (edition === undefined || errors.length > 0)
+        exit("The book isn't ready to import. Fix the problems above.");
+    // exit() doesn't return, but TypeScript can't tell.
+    if (edition === undefined) throw new Error('unreachable');
 
-    const bookData = readFileSync(join(bookPath, 'book.json'), 'utf8');
-    const book = JSON.parse(bookData);
+    success('book.json is valid, and every chapter has text.');
 
-    const Ajv = AjvModule;
-    const addFormats = addFormatsModule.default;
-    const validator = new Ajv({
-        strictTuples: false,
-        allErrors: true,
-        allowUnionTypes: true,
-    });
-    addFormats(validator);
-
-    const valid = validator.validate(Schema, book);
-
-    if (!valid) {
-        log(validator.errors);
-        exit('The book.json file has some errors. Fix them, then try again.');
-        return;
-    }
-
-    success("Found your book, and it's book.json file seems valid! ");
-    log("Let's check the chapters/ folder for chapters...");
-
-    const chaptersPath = join(bookPath, 'chapters');
-
-    if (!existsSync(chaptersPath)) exit('There is no chapters/ folder');
-
-    const possibleChapterFiles = readdirSync(chaptersPath, 'utf8');
-    const chapterTexts = new Map();
-
-    for (const file of possibleChapterFiles) {
-        if (file.endsWith('.bd')) {
-            let chapterText = readFileSync(join(chaptersPath, file), 'utf8');
-            const chapterID = file.split('.')[0];
-            let matchingChapter = undefined;
-            for (const chapter of book.chapters) {
-                if (chapter.id === chapterID) {
-                    matchingChapter = chapter;
-
-                    // Process on the symbols of the chapter text, since the web app doesn't support symbol editing.
-                    if (book.symbols)
-                        for (const [symbol, definition] of Object.entries(
-                            book.symbols,
-                        )) {
-                            chapterText = chapterText.replace(
-                                new RegExp('([^\\\\])@' + symbol + '\\b', 'g'),
-                                '$1' + definition,
-                            );
-                        }
-
-                    chapterTexts.set(chapterID, chapterText);
-                    break;
-                }
-            }
-            if (matchingChapter === undefined)
-                error(`Couldn't find the chapter with ID ${chapterID}`);
-        } else log(`Ignoring ${file} because it doesn't end with .bd`);
-    }
-
-    success('Read all the chapter text...');
-    success(
-        "Let's make sure we found the text for each chapter specified in book.json...",
+    const texts = new Map(
+        [...chapters].map(([id, text]) => [
+            id,
+            substituteSymbols(text, edition.symbols),
+        ]),
     );
 
-    let foundAll = true;
-    for (const chapter of book.chapters) {
-        if (!chapterTexts.has(chapter.id)) {
-            error(
-                `Couldn't find text of chapter "${chapter.id}". Are you sure there's a file "chapters/${chapter.id}.bd"?`,
-            );
-            foundAll = false;
-        }
-    }
+    const imagesPath = path.join(bookPath, 'images');
+    const images = existsSync(imagesPath)
+        ? readdirSync(imagesPath)
+              .filter((file) => !file.startsWith('.'))
+              .map((file) => path.join(imagesPath, file))
+        : [];
+    if (images.length === 0) log('No images/ folder, so no images to add.');
 
-    if (!foundAll) {
-        exit("Couldn't find all the chapter text. Check the errors above.");
-    }
-
-    success('Found all the expected chapters.');
-
-    const imagesPath = join(path, 'images');
-    const images = [];
-    if (existsSync(imagesPath)) {
-        const possibleImageFiles = readdirSync(imagesPath, 'utf8');
-        for (const image of possibleImageFiles) {
-            const imagePath = join(imagesPath, image);
-            images.push(imagePath);
-        }
-    } else {
-        error('No images path, not adding any images.');
-        return;
-    }
-
-    success('Okay, we found everything. Ready to import!');
-
-    return [book, chapterTexts, images];
+    return { edition, chapters: texts, images };
 }
 
 /**
- * Given a book object, a map of chapter text by IDs, and a list of images, upload the book.
- * This requires:
- * - Verifying the book ID exists
- * - Deleting all images associated with the book in storage, for a clean slate
- * - Uploading images to Firebase storage, getting URLs for those images
- * - Updating the chapter text to refer to those URLs
- * - Uploading the book chapters and adding their IDs to the book object
- * - Uploading the book object
+ * Upload the book into the latest edition of the given book:
+ * - Upload its images to Firebase storage and note their URLs
+ * - Delete the edition's chapter documents
+ * - Create a document for each chapter, with image names replaced by URLs
+ * - Replace the edition with the local one, keeping its editors
+ * @param {string} bookID
+ * @param {import('bookish-press/EditionSchema').LocalEdition} localEdition
+ * @param {Map<string, string>} chapters Chapter text by ID
+ * @param {string[]} images Paths of image files
  */
 async function upload(bookID, localEdition, chapters, images) {
-    // Initialize the SDK with the service account.
-    const app = admin.initializeApp({
-        credential: admin.credential.cert(
-            `../bookish-prod-firebase-service-key.json`,
+    initializeApp({
+        credential: cert(
+            fileURLToPath(
+                new URL(
+                    '../bookish-prod-firebase-service-key.json',
+                    import.meta.url,
+                ),
+            ),
         ),
         storageBucket: 'bookish-prod.appspot.com',
     });
 
     success('Initialized Firebase connection.');
 
-    // Initialize access to various parts of the database.
-    const db = admin.firestore();
-    const bucket = admin.storage().bucket();
-    const books = db.collection('books');
+    const db = getFirestore();
+    const bucket = getStorage().bucket();
 
-    // Get the book document by the given ID. If it doesn't exist, bail.
-    const bookDoc = await books.doc(bookID).get();
+    const bookDoc = await db.collection('books').doc(bookID).get();
     if (!bookDoc.exists) exit(`Book with ID ${bookID} doesn't exist.`);
-
-    // Get the book data and the most recent edition to update
-    const remoteBook = bookDoc.data();
+    const remoteBook = /** @type {{ editions: { ref: { id: string } }[] }} */ (
+        bookDoc.data()
+    );
     const editionID =
         remoteBook.editions[remoteBook.editions.length - 1].ref.id;
-
-    // Get the edition for the book.
-    const editionDoc = await db
-        .collection(`books/${bookID}/editions`)
-        .doc(editionID)
-        .get();
-
+    const editionRef = db.collection(`books/${bookID}/editions`).doc(editionID);
+    const editionDoc = await editionRef.get();
     if (!editionDoc.exists) exit(`Edition with ID ${editionID} doesn't exist.`);
-    const remoteEdition = editionDoc.data();
+    const remoteEdition = editionDoc.data() ?? {};
 
-    success('Confirmed that book exists.');
+    success('Confirmed that the book exists.');
 
-    // Upload every image to Firebase storage, and remember the URL for each.
-    const imageURLs = new Map();
-    if (images.length > 0) {
-        log('Starting image uploads');
-        for (const image of images) {
-            // Get the image data
-            const imageBuffer = readFileSync(image);
-            const [, extension] = image.split('.');
-            const imageName = image.split('/').pop();
-            const file = bucket.file(`images/${bookID}/${imageName}`);
-            const token = crypto.randomUUID();
-            await file.save(imageBuffer, {
-                metadat: { firebaseStorageDownloadTokens: token },
-                contentType: `image/${extension}`,
+    /** @type {Map<string, string>} */
+    const urls = new Map();
+    for (const image of images) {
+        const name = path.basename(image);
+        const extension = path.extname(name).slice(1);
+        const token = crypto.randomUUID();
+        await bucket
+            .file(`images/${bookID}/${name}`)
+            .save(readFileSync(image), {
+                metadata: {
+                    contentType: `image/${extension}`,
+                    metadata: { firebaseStorageDownloadTokens: token },
+                },
             });
-            const url = `https://firebasestorage.googleapis.com/v0/b/bookish-prod.appspot.com/o/images%2F${bookID}%2F${imageName}?alt=media&token=${token}`;
-            imageURLs.set(imageName, url);
-            success(
-                `Uploaded image ${imageURLs.size}/${images.length} ${imageName}`,
-            );
-        }
-    }
-
-    const chaptersPath = `books/${bookID}/editions/${editionID}/chapters`;
-
-    log("Deleting existing chapters in the edition's collection.");
-
-    const collectionRef = db.collection(chaptersPath);
-    const query = collectionRef.orderBy('__name__').limit(10);
-    await new Promise((resolve, reject) => {
-        deleteQueryBatch(db, query, resolve).catch(reject);
-    });
-
-    success('Deleted chapters');
-
-    log('Revising all references to images in the book and creating chapters.');
-
-    for (const imageKey of Object.keys(localEdition.images)) {
-        for (const [imageName, url] of imageURLs.entries())
-            localEdition.images[imageKey] = localEdition.images[
-                imageKey
-            ].replace(imageName, url);
-    }
-
-    // Go through each chapter, and replace any references to the image names with the URLs we generated
-    for (const [id, text] of chapters.entries()) {
-        let revisedText = text;
-
-        // Replace all image references
-        for (const [imageName, url] of imageURLs.entries())
-            revisedText = revisedText.replace(imageName, url);
-
-        // Create the chapter document
-        // (Its editors, matching chapterEntry.uids below, are for the rules.)
-        const chapterDoc = await db.collection(chaptersPath).add({
-            text,
-            uids: [],
-        });
-
-        // Augment the local edition with the chapter reference
-        const chapterEntry = localEdition.chapters.find(
-            (chapter) => chapter.id === id,
+        urls.set(
+            name,
+            `https://firebasestorage.googleapis.com/v0/b/bookish-prod.appspot.com/o/images%2F${bookID}%2F${encodeURIComponent(name)}?alt=media&token=${token}`,
         );
-        if (chapterEntry === undefined)
-            exit(
-                `Couldn't find chapter with ID "${id}" in the book's edition data`,
-            );
-
-        // Initialize the uids since they aren't required in the local edition.
-        chapterEntry.uids = [];
-        chapterEntry.ref = chapterDoc;
-
-        for (const [imageName, url] of imageURLs.entries())
-            chapterEntry.image = chapterEntry.image.replace(imageName, url);
+        success(`Uploaded image ${urls.size}/${images.length} ${name}`);
     }
 
-    success('Revised and created all book chapters.');
+    // Check the edition before changing anything in the database.
+    const edition = toImportedEdition(localEdition, urls, {
+        uids: remoteEdition.uids,
+        gtagid: remoteEdition.gtagid,
+    });
 
-    // Initialize local edition fields not required in the local schema.
-    localEdition.uids = remoteEdition.uids ?? [];
-    localEdition.chapteruids = remoteEdition.chapteruids ?? [];
-    localEdition.gtagid = remoteEdition.gtagid ?? null;
-    localEdition.bookRef = remoteEdition.bookRef ?? bookDoc.ref;
-    localEdition.active = {};
-    localEdition.theme = localEdition.theme ?? null;
+    const chapterCollection = editionRef.collection('chapters');
+    log("Deleting the edition's existing chapters.");
+    await db.recursiveDelete(chapterCollection);
+    success('Deleted chapters.');
 
-    await db
-        .collection(`books/${bookID}/editions`)
-        .doc(editionID)
-        .set(localEdition);
-
-    success('Updated edition to refer to all chapters.');
-}
-
-async function deleteQueryBatch(db, query, resolve) {
-    const snapshot = await query.get();
-
-    const batchSize = snapshot.size;
-    if (batchSize === 0) {
-        // When there are no documents left, we are done
-        resolve();
-        return;
+    /** @type {Record<string, unknown>[]} */
+    const chapterEntries = [];
+    for (const chapter of edition.chapters) {
+        const text = replaceImageNames(chapters.get(chapter.id) ?? '', urls);
+        const ref = await chapterCollection.add({ text, uids: chapter.uids });
+        chapterEntries.push({ ...chapter, ref });
     }
+    success('Created every chapter.');
 
-    // Delete documents in a batch
-    const batch = db.batch();
-    snapshot.docs.forEach((doc) => {
-        batch.delete(doc.ref);
+    await editionRef.set({
+        ...edition,
+        chapters: chapterEntries,
+        bookRef: remoteEdition.bookRef ?? bookDoc.ref,
     });
-    await batch.commit();
 
-    // Recurse on the next process tick, to avoid
-    // exploding the stack.
-    process.nextTick(() => {
-        deleteQueryBatch(db, query, resolve);
-    });
+    success('Updated the edition to refer to every chapter.');
 }
+
+async function main() {
+    if (process.argv.length !== 4) {
+        log('usage: node import.js [path-to-book] [bookID]');
+        exit(
+            "You can get your book's ID from the URL of table of contents page",
+        );
+    }
+    const [, , bookPath, bookID] = process.argv;
+
+    const { edition, chapters, images } = getBook(bookPath);
+    const words = [...chapters.values()].reduce(
+        (count, text) => count + text.split(' ').length,
+        0,
+    );
+    success(
+        `Okay, I found ${chapters.size} chapters spanning ${words} words and ${images.length} images.`,
+    );
+
+    await upload(bookID, edition, chapters, images);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

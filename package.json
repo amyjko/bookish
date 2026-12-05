@@ -53,6 +53,8 @@
         "@types/prismjs": "^1.26",
         "@types/smoothscroll-polyfill": "^0",
         "@vitest/coverage-v8": "5.1.2",
+        "ajv": "^8.20.0",
+        "ajv-formats": "^3.0.1",
         "firebase-tools": "^15.38.1",
         "jsdom": "^31",
         "prettier": "^3",
@@ -66,8 +68,6 @@
     },
     "dependencies": {
         "@sveltejs/kit": "^3",
-        "ajv": "^8",
-        "ajv-formats": "^3",
         "firebase": "^13",
         "firebase-admin": "^14",
         "prismjs": "^1.29",
@@ -97,6 +97,10 @@
         "./EditionSchema": {
             "types": "./dist/models/book/EditionSchema.d.ts",
             "default": "./dist/models/book/EditionSchema.js"
+        },
+        "./LocalBook": {
+            "types": "./dist/models/book/LocalBook.d.ts",
+            "default": "./dist/models/book/LocalBook.js"
         },
         "./Chapter": {
             "types": "./dist/models/book/Chapter.d.ts"
