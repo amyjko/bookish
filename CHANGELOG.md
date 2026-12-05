@@ -1,8 +1,8 @@
 # bookish changelog
 
-# Unreleased
+# 0.13.0 - 2026-12-05
 
-Read **Deploying** before releasing.
+Chapter permissions enforced by the database, one schema for every edition, and a shared loader for books on disk. Read **Deploying** before releasing.
 
 ## Changed
 
