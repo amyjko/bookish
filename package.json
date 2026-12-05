@@ -71,7 +71,8 @@
         "firebase": "^13",
         "firebase-admin": "^14",
         "prismjs": "^1.29",
-        "smoothscroll-polyfill": "^0.4"
+        "smoothscroll-polyfill": "^0.4",
+        "zod": "^4.6.7"
     },
     "peerDependencies": {
         "svelte": "^5.0.0"
@@ -92,6 +93,10 @@
         "./Schema": {
             "types": "./dist/models/book/Schema.d.ts",
             "default": "./dist/models/book/Schema.js"
+        },
+        "./EditionSchema": {
+            "types": "./dist/models/book/EditionSchema.d.ts",
+            "default": "./dist/models/book/EditionSchema.js"
         },
         "./Chapter": {
             "types": "./dist/models/book/Chapter.d.ts"

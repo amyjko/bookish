@@ -35,7 +35,7 @@ export default class Reference {
             .join(' ');
     }
 
-    toList() {
+    toList(): [string, string, string, string, string, ...string[]] {
         return [
             this.authors,
             this.year,

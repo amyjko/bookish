@@ -2,20 +2,12 @@ import Parser from '../chapter/Parser';
 import type ChapterNode from '../chapter/ChapterNode';
 import type Edition from './Edition';
 import type { DocumentReference } from 'firebase/firestore';
+import type { PlatformChapter } from './EditionSchema';
 import CommonWords from './Words';
 
-export type ChapterSpecification = {
+/** A chapter as an edition stores it; see PlatformChapterSchema. */
+export type ChapterSpecification = PlatformChapter & {
     ref?: DocumentReference;
-    id: string;
-    title: string;
-    authors: string[];
-    image: string | null;
-    numbered: boolean;
-    forthcoming: boolean;
-    section?: string;
-    /** A string means that we know the chapter's text; null means we haven't loaded it yet from the database and should not be editing or saving it. */
-    text?: string | null;
-    uids: string[];
 };
 
 export type ChapterContent = {

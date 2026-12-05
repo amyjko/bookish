@@ -4,9 +4,16 @@
 
 Read **Deploying** before releasing.
 
+## Changed
+
+- One schema describes an edition, both as a book.json on disk and as bookish.press stores it. It's written with zod in `bookish-press/EditionSchema`, and the TypeScript types of editions, chapters, themes, and references are inferred from it, so they can no longer drift apart ([#378](https://github.com/amyjko/bookish/issues/378)). `bookish-press/Schema` is now generated from it, and it accepts what the old one wrongly refused: `headers`, an `images.media` embed, and a `null` `base`.
+- Themes in book.json are now checked: a misspelled or unknown theme setting, such as `linkColour`, is an error instead of being silently ignored ([#310](https://github.com/amyjko/bookish/issues/310)).
+- `Schema` is no longer exported from the package entry (`bookish-press`), so that bound books don't load zod. Import it from `bookish-press/Schema`.
+
 ## Fixed
 
 - Chapter editors could write any chapter of an edition, not just their own: the database rules only checked that they edited _some_ chapter, and left the rest to the editor's interface ([#372](https://github.com/amyjko/bookish/issues/372)). Each chapter document now carries its editors, and the rules check them. Chapter editors also can no longer change who edits a chapter; only edition editors and book owners can, which is all the rules ever allowed.
+- References whose year is a number, such as `58`, lost their year when shown.
 
 ## Deploying
 

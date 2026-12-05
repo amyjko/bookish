@@ -1,51 +1,6 @@
-import type ThemeColors from './ThemeColors';
+import type { Theme } from './EditionSchema';
 
-type Theme = {
-    // A list of URLs to CSS files (for including @font-face declarations other other custom style).
-    imports?: string[];
-    // Background colors
-    light?: ThemeColors;
-    dark?: ThemeColors;
-    // Fonts
-    fonts?: {
-        paragraphFontFamily?: string;
-        headerFontFamily?: string;
-        codeFontFamily?: string;
-        bulletFontFamily?: string;
-    };
-    // Fonts
-    sizes?: {
-        paragraphFontSize?: string;
-        blockFontSize?: string;
-        smallFontSize?: string;
-        titleFontSize?: string;
-        header1FontSize?: string;
-        header2FontSize?: string;
-        header3FontSize?: string;
-        codeFontSize?: string;
-    };
-    weights?: {
-        headerFontWeight?: string;
-        paragraphFontWeight?: string;
-        boldFontWeight?: string;
-        linkFontWeight?: string;
-        codeFontWeight?: string;
-        bulletFontWeight?: string;
-    };
-    // Spacing
-    spacing?: {
-        paragraphLineHeight?: string;
-        paragraphLineHeightTight?: string;
-        headerLineHeight?: string;
-        paragraphSpacing?: string;
-        headerSpacing?: string;
-        indent?: string;
-        inlinePadding?: string;
-        blockPadding?: string;
-        roundedness?: string;
-    };
-};
-
+/** A book's theme; see ThemeSchema, which closes #310. */
 export type { Theme as default };
 
 export const BookishTheme = {

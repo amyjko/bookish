@@ -13,40 +13,18 @@ import type { DocumentReference } from 'firebase/firestore';
 import type Book from './Book';
 import FormatNode from '../chapter/FormatNode';
 import type { EditionInfo } from './Book';
+import type {
+    PlatformEdition,
+    Reference as ReferenceSpecification,
+} from './EditionSchema';
 
-export type EditionSpecification = {
+/**
+ * An edition as bookish.press stores it: PlatformEditionSchema, plus the
+ * Firestore references that aren't JSON.
+ */
+export type EditionSpecification = Omit<PlatformEdition, 'chapters'> & {
     bookRef: DocumentReference;
-    // The title of the book.
-    title: string;
-    // A numerical string indicating the version of the book. Can be any string, but is sorted alphanumerically.
-    number: number;
-    // A summary of the revisions in the edition
-    summary: string;
-    // A time stamp or nothing, indicating when the book was published.
-    published: number | null;
-    authors: string[];
-    /** Custom images for built-in chapters */
-    images: Record<ChapterIDKey, string | null>;
-    /** Optional custom names for built-in chapters */
-    headers?: Record<ChapterIDKey | TOCHeaderKey, string> | undefined;
-    description: string;
     chapters: ChapterSpecification[];
-    license: string;
-    acknowledgements: string;
-    tags: string[];
-    sources: Record<string, string>;
-    references: Record<string, string | string[]>;
-    symbols: Record<string, string>;
-    glossary: Record<string, Definition>;
-    theme: Theme | null;
-    base: string | null;
-    /** People who have edit access to this edition */
-    uids: string[];
-    /** All uids who have edit access to at least one chapter. Used in firestore rules to give permission to update book. */
-    chapteruids: string[];
-    active: Record<string, string>;
-    /** An optional Google Analytics tag ID */
-    gtagid: string | null;
 };
 
 export default class Edition {
@@ -59,7 +37,8 @@ export default class Edition {
     readonly summary: string;
     readonly published: number | null;
     readonly images: Record<string, string | null>;
-    readonly headers: Record<ChapterIDKey | TOCHeaderKey, string> | undefined;
+    readonly headers:
+        Partial<Record<ChapterIDKey | TOCHeaderKey, string>> | undefined;
     readonly description: string;
     readonly chapters: Chapter[];
     readonly license: string;
@@ -86,7 +65,8 @@ export default class Edition {
         summary: string,
         published: number | null,
         images: Record<string, string | null>,
-        headers: Record<ChapterIDKey | TOCHeaderKey, string> | undefined,
+        headers:
+            Partial<Record<ChapterIDKey | TOCHeaderKey, string>> | undefined,
         description: string,
         chapters: Chapter[],
         license: string,
@@ -94,7 +74,7 @@ export default class Edition {
         tags: string[],
         sources: Record<string, string>,
         references:
-            | Record<string, string | string[]>
+            | Record<string, ReferenceSpecification | string[]>
             | Record<string, FormatNode | Reference>,
         symbols: Record<string, string>,
         glossary: Record<string, Definition>,
@@ -172,28 +152,36 @@ export default class Edition {
 
     static parseReference(
         citationID: string,
-        ref: string | string[],
+        // Stored data may predate the schema, so tolerate any list.
+        ref: ReferenceSpecification | string[],
         edition: Edition,
         short = false,
     ) {
         if (typeof ref === 'string') return Parser.parseFormat(edition, ref);
         else {
-            // APA Format. Could eventually support multiple formats.
-            let [authors, year, title, source, url, summary] = ref;
+            // APA Format. Could eventually support multiple formats. Books
+            // may give the year as a number, and the URL as null; make every
+            // part text, or Reference.toText would drop a numeric year.
+            const text = (part: unknown) =>
+                part === undefined || part === null ? '' : String(part);
+            const [authors, year, title, url, summary] = [0, 1, 2, 4, 5].map(
+                (i) => text(ref[i]),
+            );
+            let source = text(ref[3]);
 
-            if (source !== undefined && source.charAt(0) === '#') {
+            if (source.charAt(0) === '#') {
                 let src = edition.getSource(source);
                 if (src !== null) source = src;
             }
 
             return new Reference(
                 citationID,
-                authors ?? '',
-                year ?? '',
-                title ?? '',
-                source ?? '',
-                url ?? '',
-                summary ?? '',
+                authors,
+                year,
+                title,
+                source,
+                url,
+                summary,
                 short,
             );
         }
@@ -201,7 +189,7 @@ export default class Edition {
 
     // Convert the book to an object for storage.
     toObject(): EditionSpecification {
-        const references: Record<string, string | string[]> = {};
+        const references: Record<string, ReferenceSpecification> = {};
         for (const [citationID, ref] of Object.entries(this.references))
             references[citationID] =
                 ref instanceof Reference ? ref.toList() : ref.toBookdown();

@@ -1,4 +1,5 @@
-export { default as Schema } from './models/book/Schema.js';
+// The book.json schema is exported separately, as bookish-press/Schema and
+// bookish-press/EditionSchema, so that bound books don't load zod.
 export { default as EditionModel } from './models/book/Edition.js';
 export { default as ChapterModel } from './models/book/Chapter.js';
 export { getEdition, EDITION } from './components/page/Contexts.js';
