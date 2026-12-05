@@ -89,6 +89,17 @@ test('renders footnote content in a marginal', () => {
     );
 });
 
+// Regression (#383): inline parse errors used to fall through Format's
+// branches and render as "Unknown segment type node=[object Object]".
+test.each([
+    ['some *bold text', 'Error: Unclosed *'],
+    ['a [broken link here', "Error: Missing '|' in link"],
+])('shows the parser’s message for %s', (markup, message) => {
+    const { container } = renderChapter(markup);
+    expect(container.textContent).toContain(message);
+    expect(container.textContent).not.toContain('Unknown segment type');
+});
+
 // This guards the marginal layout contract: every render of a marginal
 // component must request a chapter-wide layout pass, including re-renders
 // caused by content changes. (Marginal components do this in an $effect
