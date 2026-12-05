@@ -12,8 +12,18 @@
     let { select, selection }: Props = $props();
 
     let book = getBook();
-    let images: Image[] | undefined = $state(undefined);
+    // Replaced whole whenever the media changes, so it needn't be deeply reactive.
+    let images = $state.raw<Image[] | undefined>(undefined);
     let expanded = $state(false);
+
+    // Sort the images by their URL. There's probably a more meaningful sort,
+    // such as placing unused images at the front of the list. Sort a copy:
+    // sorting state in place while rendering is an unsafe mutation.
+    const sorted = $derived(
+        images === undefined
+            ? undefined
+            : [...images].sort((a, b) => a.url.localeCompare(b.url)),
+    );
 
     function updateImages(newImages: Image[]) {
         images = newImages;
@@ -40,12 +50,10 @@
     onmouseenter={() => (expanded = true)}
     onmouseleave={() => (expanded = false)}
 >
-    {#if images === undefined}
+    {#if sorted === undefined}
         Loading images
     {:else}
-        <!-- Sort the images by their URL. There's probably a more meaningful sort,
-                    such as placing unused images at the front of the list. -->
-        {#each images.sort((a, b) => a.url.localeCompare(b.url)) as image}
+        {#each sorted as image (image.url)}
             <ImageThumbnail
                 {image}
                 selected={image.url === selection}

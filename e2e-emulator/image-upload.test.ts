@@ -61,9 +61,20 @@ test('an image can be uploaded and appears in the chapter and chooser', async ({
     expect(src).toContain('imagetest');
 
     // The image chooser lists the uploaded image.
-    await expect(
-        page.locator('.bookish-image-chooser img.thumbnail').first(),
-    ).toBeAttached({ timeout: 20000 });
+    const thumbnails = page.locator('.bookish-image-chooser img.thumbnail');
+    await expect(thumbnails.first()).toBeAttached({ timeout: 20000 });
+
+    // With a second image the chooser has a list to sort. Sorting it in
+    // place while rendering once crashed the editor (state_unsafe_mutation).
+    await fileInput.setInputFiles({
+        name: 'another-image.png',
+        mimeType: 'image/png',
+        buffer: png,
+    });
+    await expect(thumbnails).toHaveCount(2, { timeout: 20000 });
+    expect(errors.filter((e) => e.includes('state_unsafe_mutation'))).toEqual(
+        [],
+    );
 
     await expectSaved(page);
 
