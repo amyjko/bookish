@@ -21,7 +21,7 @@ jobs:
             - uses: actions/setup-java@v5
               with:
                   distribution: temurin
-                  java-version: 21
+                  java-version: 25
             - run: npm ci
             - run: npm ci --prefix functions
             # Move only the Firebase packages to the newest versions in range.

@@ -14,11 +14,11 @@ jobs:
               with:
                   node-version: 24
                   cache: npm
-            # The Firestore emulator needs Java; firebase-tools requires 21+.
+            # The Firestore emulator needs Java; firebase-tools 16 will require 25+.
             - uses: actions/setup-java@v5
               with:
                   distribution: temurin
-                  java-version: 21
+                  java-version: 25
             - run: npm ci
             - run: npm ci --prefix functions
             # The emulator-backed suites download Firebase emulator jars on
