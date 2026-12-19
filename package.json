@@ -55,7 +55,7 @@
         "@vitest/coverage-v8": "5.1.2",
         "ajv": "^8.20.0",
         "ajv-formats": "^3.0.1",
-        "firebase-tools": "^15.38.1",
+        "firebase-tools": "^16.0.1",
         "jsdom": "^31",
         "prettier": "^3",
         "prettier-plugin-svelte": "^4",
