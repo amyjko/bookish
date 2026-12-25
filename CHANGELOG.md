@@ -1,5 +1,13 @@
 # bookish changelog
 
+# Unreleased
+
+## Changed
+
+- The published package is now built with `@sveltejs/package` 4, which puts runtime files in `dist/src` and type declarations in `dist/types`. Everything `bookish-press` exports keeps its name. Only code that reached into `dist/` by path, which `exports` never allowed, needs to change.
+- Published components now contain their TypeScript instead of compiled JavaScript. Svelte 5 compiles it without extra configuration.
+- Updated to TypeScript 7, here and in the Cloud Functions.
+
 # 0.13.0 - 2026-12-05
 
 Chapter permissions enforced by the database, one schema for every edition, and a shared loader for books on disk. Read **Deploying** before releasing.

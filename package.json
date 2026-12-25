@@ -47,7 +47,8 @@
     "devDependencies": {
         "@playwright/test": "^1",
         "@sveltejs/adapter-node": "^6",
-        "@sveltejs/package": "^3",
+        "@sveltejs/package": "^4.0.1",
+        "@sveltejs/ts-content-mapper": "^0.2.2",
         "@sveltejs/vite-plugin-svelte": "^7",
         "@testing-library/svelte": "^5",
         "@types/prismjs": "^1.26",
@@ -62,7 +63,7 @@
         "svelte": "^5.60.2",
         "svelte-check": "^4.7.9",
         "tslib": "^2",
-        "typescript": "^6",
+        "typescript": "^7.1.2",
         "vite": "^8.4.1",
         "vitest": "^5"
     },
@@ -80,39 +81,39 @@
     "engines": {
         "node": "24"
     },
-    "types": "./dist/index.d.ts",
-    "main": "./dist/index.js",
+    "types": "./dist/types/index.d.ts",
+    "main": "./dist/src/index.js",
     "exports": {
         "./package.json": "./package.json",
         ".": {
-            "types": "./dist/index.d.ts",
-            "main": "./dist/index.js",
-            "svelte": "./dist/index.js",
-            "default": "./dist/index.js"
+            "types": "./dist/types/index.d.ts",
+            "main": "./dist/src/index.js",
+            "svelte": "./dist/src/index.js",
+            "default": "./dist/src/index.js"
         },
         "./Schema": {
-            "types": "./dist/models/book/Schema.d.ts",
-            "default": "./dist/models/book/Schema.js"
+            "types": "./dist/types/models/book/Schema.d.ts",
+            "default": "./dist/src/models/book/Schema.js"
         },
         "./EditionSchema": {
-            "types": "./dist/models/book/EditionSchema.d.ts",
-            "default": "./dist/models/book/EditionSchema.js"
+            "types": "./dist/types/models/book/EditionSchema.d.ts",
+            "default": "./dist/src/models/book/EditionSchema.js"
         },
         "./LocalBook": {
-            "types": "./dist/models/book/LocalBook.d.ts",
-            "default": "./dist/models/book/LocalBook.js"
+            "types": "./dist/types/models/book/LocalBook.d.ts",
+            "default": "./dist/src/models/book/LocalBook.js"
         },
         "./Chapter": {
-            "types": "./dist/models/book/Chapter.d.ts"
+            "types": "./dist/types/models/book/Chapter.d.ts"
         },
         "./Edition": {
-            "types": "./dist/models/book/Edition.d.ts"
+            "types": "./dist/types/models/book/Edition.d.ts"
         }
     },
     "files": [
         "dist"
     ],
-    "svelte": "./dist/index.js",
+    "svelte": "./dist/src/index.js",
     "imports": {
         "#lib": "./src/lib/index.js",
         "#lib/*": "./src/lib/*"

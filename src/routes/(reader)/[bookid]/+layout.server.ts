@@ -4,6 +4,7 @@ import { error } from '@sveltejs/kit';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { PUBLIC_FIREBASE_PROJECT_ID } from '$app/env/public';
+import type { LayoutServerLoad } from './$types';
 
 // Guard against re-initialization when the module is re-evaluated in dev.
 const app =
@@ -17,8 +18,7 @@ type EditionMatch = {
 };
 
 /** This load function loads a book in two phases: 1) the book metadata, resolving book vanity URLs, 2) then later streams all chapter text. */
-/** @type {import('./$types').LayoutServerLoad} */
-export async function load({ params }) {
+export const load: LayoutServerLoad = async ({ params }) => {
     const bookName = params.bookid;
     const editionName = params.editionid;
 
@@ -104,7 +104,7 @@ export async function load({ params }) {
             message: 'Found the book!',
         },
     };
-}
+};
 
 /** The parts of a book's record that readers may see: everything but who
  *  can edit it, which is emptied rather than removed to keep its shape. */
