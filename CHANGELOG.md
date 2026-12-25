@@ -1,5 +1,11 @@
 # bookish changelog
 
+# Unreleased
+
+## Fixed
+
+- The Editions link on each book in the Read page said "This chapter doesn't exist". It now opens the editions listed on the book's contents page, and the old `/<book>/editions` address redirects there.
+
 # 0.14.0 - 2026-12-25
 
 A new layout inside the published package, and TypeScript 7. Books look and behave the same.

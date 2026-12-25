@@ -338,7 +338,7 @@
         {#if editable && $edition}
             <PageHeader id="publish">Publish</PageHeader>
             <Publish />
-            <PageHeader id="editions">Analytics</PageHeader>
+            <PageHeader id="analytics">Analytics</PageHeader>
             <Instructions {editable}
                 >Want to use Google Analytics to track traffic? Enter your tag
                 ID here.</Instructions

@@ -55,7 +55,9 @@
                 />
             {/if}
         </div>
-        <Link to={`${url}/editions`}>Editions</Link>
+        <!-- Writers have an editions page; readers have a section of the
+             book's contents page. -->
+        <Link to={`${url}${write ? '/' : '#'}editions`}>Editions</Link>
     </div>
 </article>
 
