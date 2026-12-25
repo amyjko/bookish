@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'fs';
 import path from 'path';
-import ts from 'typescript';
+import { parseSync } from 'vite';
 
 // Bound books (bookish-reader) import the package entry and never talk to
 // Firebase, so nothing the entry reaches through static imports may load the
@@ -44,32 +44,33 @@ function runtimeImports(file: string): string[] {
             .map((match) => match[1])
             .join('\n');
     if (file.endsWith('.json')) return [];
-    const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+    // Name components as TypeScript so their scripts parse as such.
+    const { program, errors } = parseSync(
+        file.replace(/\.svelte$/, '.ts'),
+        source,
+    );
+    if (errors.length > 0)
+        throw new Error(`Couldn't parse ${file}: ${errors[0].message}`);
     const specifiers: string[] = [];
-    for (const statement of parsed.statements) {
-        if (ts.isImportDeclaration(statement)) {
-            const clause = statement.importClause;
-            if (clause?.isTypeOnly) continue;
-            const named = clause?.namedBindings;
+    for (const statement of program.body) {
+        if (statement.type === 'ImportDeclaration') {
+            if (statement.importKind === 'type') continue;
             const onlyTypes =
-                clause !== undefined &&
-                clause.name === undefined &&
-                named !== undefined &&
-                ts.isNamedImports(named) &&
-                named.elements.length > 0 &&
-                named.elements.every((element) => element.isTypeOnly);
+                statement.specifiers.length > 0 &&
+                statement.specifiers.every(
+                    (specifier) =>
+                        specifier.type === 'ImportSpecifier' &&
+                        specifier.importKind === 'type',
+                );
             if (onlyTypes) continue;
-            specifiers.push(
-                (statement.moduleSpecifier as ts.StringLiteral).text,
-            );
+            specifiers.push(statement.source.value);
         } else if (
-            ts.isExportDeclaration(statement) &&
-            statement.moduleSpecifier !== undefined &&
-            !statement.isTypeOnly
+            (statement.type === 'ExportNamedDeclaration' ||
+                statement.type === 'ExportAllDeclaration') &&
+            statement.source &&
+            statement.exportKind !== 'type'
         )
-            specifiers.push(
-                (statement.moduleSpecifier as ts.StringLiteral).text,
-            );
+            specifiers.push(statement.source.value);
     }
     return specifiers;
 }

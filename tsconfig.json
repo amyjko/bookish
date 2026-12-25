@@ -5,5 +5,8 @@
         "strict": true,
         "types": ["$app/types", "vitest/globals"]
     },
+    "contentMappers": [
+        { "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }
+    ],
     "include": ["src", "vite.config.ts", "playwright.config.ts"]
 }

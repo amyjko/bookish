@@ -6,8 +6,10 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
     plugins: [
         sveltekit({
-            // script: true so svelte-package publishes components with their
-            // TypeScript compiled to JavaScript, as earlier versions did.
+            // script: true compiles components' TypeScript before Svelte sees
+            // it. Without it, coverage counts Svelte's generated code too and
+            // falls below the thresholds. svelte-package doesn't use this: it
+            // publishes components with their TypeScript intact.
             // Avoid TS enums in components: this transform drops an enum's
             // declaration when only the markup uses it.
             preprocess: vitePreprocess({ script: true }),

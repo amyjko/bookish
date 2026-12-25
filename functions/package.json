@@ -23,7 +23,7 @@
     "devDependencies": {
         "@types/node": "^24",
         "tslib": "^2.5.0",
-        "typescript": "^5"
+        "typescript": "^7.1.2"
     },
     "private": true
 }
