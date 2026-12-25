@@ -50,13 +50,7 @@
 </script>
 
 <div
-    class="caret"
-    class:blink
-    class:disabled
-    class:ignored
-    class:bold
-    class:italic
-    class:linked
+    class={['caret', { blink, disabled, ignored, bold, italic, linked }]}
     style:left="{left}px"
     style:top="{top}px"
     style:height="{height}px"

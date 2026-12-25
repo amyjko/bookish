@@ -435,7 +435,7 @@
         </section>
 
         {#if citations && citations.size > 0}
-            {@const refs = $edition.getReferences()}
+            {const refs = $derived($edition.getReferences())}
             <Title>References</Title>
             <ol>
                 {#each [...citations].sort() as citationID}

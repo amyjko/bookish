@@ -63,7 +63,7 @@
         $derived(forthcoming && !editable ? undefined : `${$base}/${getChapterID()}`);
 </script>
 
-<tr class="toc-row" class:forthcoming>
+<tr class={['toc-row', { forthcoming }]}>
     <td
         ><TableOfContentsImage
             embed={chapter instanceof Chapter

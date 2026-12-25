@@ -71,8 +71,8 @@
         edition, but they can access older editions here.
     </Instructions>
     {#each editions.toReversed() as edition (edition.ref)}
-        {@const editionNumber = edition.number}
-        {@const editionLabel =
+        {const editionNumber = $derived(edition.number)}
+        {const editionLabel = $derived(
             editionNumber +
             (editionNumber === 1
                 ? 'st'
@@ -80,7 +80,8 @@
                   ? 'nd'
                   : editionNumber === 3
                     ? 'rd'
-                    : 'th')}
+                    : 'th')
+        )}
 
         {#if $book && (editable || edition.published || ($user?.user?.uid && edition.editionuids.includes($user.user.uid)))}
             <section class="edition">

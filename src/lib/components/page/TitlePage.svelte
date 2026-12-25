@@ -21,7 +21,7 @@
     let { title, error = false, children, actions }: Props = $props();
 </script>
 
-<section class="title-page" class:error role={error ? 'alert' : undefined}>
+<section class={['title-page', { error }]} role={error ? 'alert' : undefined}>
     <h1>{title}</h1>
     {#if children}<p class="message">{@render children()}</p>{/if}
     {#if actions}<p class="actions">{@render actions()}</p>{/if}

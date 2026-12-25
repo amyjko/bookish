@@ -200,7 +200,7 @@
         <!--  Scan through the headers and add a properly formatted link for each. -->
         {#each headers as header, index}
             <!-- Assumes that all headers have an H1, H2, etc. tag. -->
-            {@const level = Number.parseInt(header.tagName.charAt(1))}
+            {const level = $derived(Number.parseInt(header.tagName.charAt(1)))}
             <!-- Only h1, h2, and h3 headers... -->
             {#if level <= 3}
                 <Link to={'#' + header.id}>
