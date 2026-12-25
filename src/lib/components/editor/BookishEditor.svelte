@@ -902,9 +902,10 @@
 </script>
 
 <div
-    class={`bookish-editor ${inAtom ? 'bookish-editor-atom-focused' : ''}`}
-    class:locked
-    class:inline
+    class={[
+        'bookish-editor',
+        { 'bookish-editor-atom-focused': inAtom, locked, inline },
+    ]}
     aria-disabled={locked}
     role="textbox"
     bind:this={element}
@@ -961,23 +962,5 @@
 
     .bookish-editor.bookish-editor-atom-focused:focus {
         outline: none;
-    }
-
-    .bookish-editor-inline-editor {
-        display: inline-block;
-        position: relative;
-    }
-
-    .bookish-editor-inline-form {
-        position: absolute;
-        left: 0;
-        top: 0;
-        min-width: 7em;
-        width: auto;
-        z-index: 2;
-    }
-
-    .bookish-link-active {
-        font-weight: bold;
     }
 </style>

@@ -56,8 +56,7 @@
                 : undefined}
     >
         <img
-            class="thumbnail"
-            class:selected
+            class={['thumbnail', { selected }]}
             src={error ? image.url : image.thumb}
             alt={`Image named ${image.url}`}
         />

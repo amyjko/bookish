@@ -1,5 +1,12 @@
 # bookish changelog
 
+# Unreleased
+
+## Changed
+
+- **`bookish-press` now requires Svelte 5.57.1 or later.** Its components use `{const …}` tags, which older versions of Svelte can't compile. SvelteKit 3.7 already requires it.
+- Replaced Svelte's deprecated `class:` directives and `{@const}` tags, and removed three unused styles from the editor.
+
 # 0.14.1 - 2026-12-25
 
 ## Fixed

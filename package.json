@@ -76,7 +76,7 @@
         "zod": "^4.6.7"
     },
     "peerDependencies": {
-        "svelte": "^5.0.0"
+        "svelte": "^5.57.1"
     },
     "engines": {
         "node": "24"

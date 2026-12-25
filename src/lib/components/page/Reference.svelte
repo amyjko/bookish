@@ -47,13 +47,14 @@
 
 <!-- If a short version was requested, try to abbreviate the authors. -->
 {#if reference.short}
-    {@const authorList = reference.authors.split(',')}
-    {@const authors =
+    {const authorList = $derived(reference.authors.split(','))}
+    {const authors = $derived(
         authorList.length === 1
             ? authorList[0]
             : authorList.length === 2
               ? authorList[0].trim() + ' & ' + authorList[1].trim()
-              : authorList[0].trim() + ', et al.'}
+              : authorList[0].trim() + ', et al.'
+    )}
     <div class="reference">
         {authors}
         ({reference.year}).

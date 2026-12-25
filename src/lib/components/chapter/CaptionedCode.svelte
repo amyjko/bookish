@@ -24,7 +24,7 @@
 
 <Figure {node} caption={node.getCaption()} focusable={false}>
     {#if editable && editing}
-        <div class="container" class:editing>
+        <div class={['container', { editing }]}>
             <code
                 class={`bookish-code bookish-code-block wrap language-${language}`}
             >

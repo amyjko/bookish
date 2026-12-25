@@ -49,10 +49,9 @@
                     .map((c) => $root.getCitationNumber(c))
                     .join(', ')}"
                 >{#snippet interactor()}
-                    {#each citations as citationID, index}{@const citationNumber =
-                            $root.getCitationNumber(
-                                citationID,
-                            )}{#if citationNumber && citationID in ($edition?.getReferences() ?? {})}<sup
+                    {#each citations as citationID, index}{const citationNumber = $derived(
+                            $root.getCitationNumber(citationID),
+                        )}{#if citationNumber && citationID in ($edition?.getReferences() ?? {})}<sup
                                 class="bookish-citation-symbol"
                                 >{citationNumber}</sup
                             >{:else}<Problem
@@ -65,9 +64,12 @@
                         >{/each}{/snippet}{#snippet content()}<span
                         class="bookish-references"
                         >{#each citations as citationID}
-                            {@const citationNumber =
-                                $root.getCitationNumber(citationID)}
-                            {@const ref = $edition?.getReference(citationID)}
+                            {const citationNumber = $derived(
+                                $root.getCitationNumber(citationID),
+                            )}
+                            {const ref = $derived(
+                                $edition?.getReference(citationID),
+                            )}
                             {#if citationNumber && ref && $edition}<span
                                     class="bookish-reference"
                                     aria-hidden="true"

@@ -163,9 +163,9 @@
 
         <Rows>
             {#each $edition.getChapters() as chapter}
-                {@const chapterID = chapter.getID()}
-                {@const readingTime = chapter.getReadingTime($edition)}
-                {@const readingEstimate =
+                {const chapterID = $derived(chapter.getID())}
+                {const readingTime = $derived(chapter.getReadingTime($edition))}
+                {const readingEstimate = $derived(
                     readingTime === undefined
                         ? '...'
                         : readingTime === null
@@ -178,9 +178,10 @@
                                 ' min read'
                               : '~' +
                                 Math.floor(readingTime / 60) +
-                                ' hour read'}
-                {@const section = chapter.getSection()}
-                {@const etc =
+                                ' hour read'
+                )}
+                {const section = $derived(chapter.getSection())}
+                {const etc = $derived(
                     readingEstimate +
                     (!chapter.isForthcoming()
                         ? getProgressDescription(
@@ -188,7 +189,8 @@
                                   ? progress[chapterID]
                                   : null,
                           )
-                        : '')}
+                        : '')
+                )}
 
                 <TableOfContentsRow
                     {chapter}

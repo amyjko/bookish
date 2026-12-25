@@ -89,7 +89,7 @@
 
         {#key $emails}
             {#each uids as uid, index (uid)}
-                {@const email = $emails.get(uid)}
+                {const email = $derived($emails.get(uid))}
                 <p>
                     {#if email}{email}{:else}<em>loading...</em>{/if}
                     {#if writable}

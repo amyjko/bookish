@@ -50,7 +50,7 @@
     <figure class="bookish-figure" data-nodeid={node.nodeID}>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
-            class:selected
+            class={{ selected }}
             role={focusable ? 'button' : undefined}
             tabindex={focusable ? 0 : undefined}
             onmousedown={focusable ? focusFigure : null}

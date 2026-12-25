@@ -30,7 +30,7 @@
 </script>
 
 <article class="book-preview">
-    <div class="cover" class:empty={embed === null}>
+    <div class={['cover', { empty: embed === null }]}>
         {#if embed instanceof EmbedNode}
             <Embed node={embed} imageOnly editable={false} />
         {/if}

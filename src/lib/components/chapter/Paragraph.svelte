@@ -36,7 +36,7 @@
 </script>
 
 {#if level === 0}
-    <p data-nodeid={node.nodeID} class:placeholder class:dropcap
+    <p data-nodeid={node.nodeID} class={{ placeholder, dropcap }}
         ><Format node={node.getFormat()} placeholder={placeholder ?? '¶'} /></p
     >
 {:else}
