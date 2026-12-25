@@ -1,12 +1,15 @@
 # bookish changelog
 
-# Unreleased
+# 0.14.0 - 2026-12-25
+
+A new layout inside the published package, and TypeScript 7. Books look and behave the same.
 
 ## Changed
 
-- The published package is now built with `@sveltejs/package` 4, which puts runtime files in `dist/src` and type declarations in `dist/types`. Everything `bookish-press` exports keeps its name. Only code that reached into `dist/` by path, which `exports` never allowed, needs to change.
+- **The files inside `bookish-press` moved: runtime files are now in `dist/src` and type declarations in `dist/types`.** Everything the package exports keeps its name, so this affects only code that reached into `dist/` by path, which `exports` never allowed; import from `bookish-press` instead. The package is now built with `@sveltejs/package` 4.
 - Published components now contain their TypeScript instead of compiled JavaScript. Svelte 5 compiles it without extra configuration.
-- Updated to TypeScript 7, here and in the Cloud Functions.
+- Updated to TypeScript 7, here and in the Cloud Functions, and to firebase-tools 16, whose emulators need Java 25.
+- Updated other dependencies, including SvelteKit 3.7 and Svelte 5.63.
 
 # 0.13.0 - 2026-12-05
 
